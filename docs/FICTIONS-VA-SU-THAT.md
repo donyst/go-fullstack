@@ -165,10 +165,59 @@ cmd/api/main.go:45  api.run calls http.Server.ListenAndServe -> tls.Conn.Handsha
 Found in: crypto/tls@go1.26.4   Fixed in: crypto/tls@go1.26.5
 ```
 
-Kết luận rút ra cho tài liệu: **go1.26.4 đã lỗi thời so với go1.26.12 / go1.27.5** —template để
-`go 1.26` trong go.mod là mức ngôn ngữ, còn toolchain nên nâng. Trước đây mục README từng ghi
-"govulncheck chưa chạy trên máy này" → giờ đã chạy, và nó **fail** (exit 3) vì toolchain cũ,
-không phải vì template có dependency nguy hiểm.
+Kết luận rút ra cho tài liệu: **go1.26.4 đã lỗi thời so với go1.26.12 / go1.27.5** — `go 1.26`
+trong go.mod là mức ngôn ngữ, còn toolchain nên nâng.
+
+## Chuỗi CVE đầy đủ — bốn lần chạy, bốn kết quả khác nhau
+
+Cùng một lệnh `govulncheck ./...` trên `template/`, chạy bốn lần ở bốn trạng thái:
+
+| Trạng thái module | Kết quả | Nguyên nhân |
+| --- | --- | --- |
+| toolchain go1.26.4, chỉ stdlib | **16 CVE** | `crypto/tls@go1.26.4` v.v., stdlib cũ |
+| + `toolchain go1.27.5` | **0** | vá stdlib |
+| + pgx v5.11.0 + sqlcgen | **2 CVE** | `golang.org/x/text@v0.29.0` — pgx kéo transitively |
+| + `go get golang.org/x/text@v0.45.0` | **0** | nâng bản vá |
+
+Hai CVE ở bước 3, nguyên văn từ output:
+
+```text
+Vulnerability #1: GO-2026-6629
+    Panic parsing crafted input in x/text/secure/precis in golang.org/x/text
+  Module: golang.org/x/text
+    Found in: golang.org/x/text@v0.29.0   Fixed in: v0.41.0
+    Trace: sqlcgen.Queries.InsertUser calls pgxpool.Pool.QueryRow,
+           which eventually calls precis.Profile.String
+
+Vulnerability #2: GO-2026-5970
+    Infinite loop on invalid input in golang.org/x/text
+    Found in: golang.org/x/text@v0.29.0   Fixed in: v0.39.0
+    Trace: ... -> norm.Form.Properties / Span / Transform
+
+Your code is affected by 2 vulnerabilities from 1 module.
+```
+
+`x/text` **không phải** dependency trực tiếp — `go mod graph` chỉ ra:
+
+```text
+github.com/jackc/pgx/v5@v5.11.0  golang.org/x/text@v0.29.0
+```
+
+Bản mới nhất tại thời điểm kiểm chứng: `go list -m -versions golang.org/x/text` → **v0.45.0**.
+
+Ba bài học rút ra, đã viết vào docs khác:
+
+1. **Nâng toolchain không miễn nhiễm với dependency mới.** Thêm pgx là thêm surface; CI đỏ vì lý do
+   thật chứ không phải nhiễu.
+2. **Mọi trạng thái "đã kiểm chứng" đều cũ ngay khi go.mod đổi.** Bảng chứng nhận trong README phải
+   kèm ngày và phạm vi, không được viết như chân lý vĩnh viễn.
+3. **`govulncheck` chứng minh giá trị đúng như docs/07 quảng cáo**: nó chỉ ra hàm bạn *thực sự gọi*
+   (`InsertUser → QueryRow → precis.Profile.String`), thay vì liệt kê cả CVE không liên quan.
+
+## `go mod tidy` trên Go 1.27 chuẩn hoá directive
+
+Khai `go 1.26` → sau `go get`/`go mod tidy` thành **`go 1.26.0`** (đã gặp thật). Không đổi ngôn ngữ
+hay hành vi, chỉ làm diff nhiễu; sửa tay lại thì lần tidy sau lại đổi về `1.26.0`.
 
 ## Hai phát hiện quan trọng nhất của phiên soạn này (đã tái hiện lại được)
 
@@ -181,10 +230,18 @@ Kết quả `govulncheck` trên `template/`:
 toolchain go1.26.4  → "Your code is affected by 16 vulnerabilities from the Go standard library"
                       trace: cmd/api/main.go:45 → http.Server.ListenAndServe
                              → tls.Conn.HandshakeContext ; crypto/tls@go1.26.4, fixed @go1.26.5
-toolchain go1.27.5  → "No vulnerabilities found."
+toolchain go1.27.5  → "No vulnerabilities found."   (CHỈ đúng khi module chưa có dependency ngoài)
 ```
 
 Không sửa một dòng code nghiệp vụ nào — chỉ đổi toolchain.
+
+> [!WARNING]
+> **Bổ sung quan trọng (cùng ngày, sau khi thêm pgx + sqlc).** Claim "→ 0 CVE" chỉ đúng ở trạng
+> thái template chưa có dependency ngoài. Vừa thêm `pgx` vào, `govulncheck` lại **fail với 2 CVE
+> thật** (`golang.org/x/text@v0.29.0` — GO-2026-6629, GO-2026-5970), pgx kéo vào transitively, sửa
+> bằng `go get golang.org/x/text@v0.45.0`. Bài học ghi ở mục "Chuỗi CVE đầy đủ" bên dưới: **nâng
+> toolchain không miễn nhiễm với việc thêm dependency**, và mọi trạng thái "đã kiểm chứng" đều cũ
+> ngay khi `go.mod` đổi.
 
 **2. Quy tắc golangci-lint thật khác với quy tắc vẫn lan truyền.**
 Không phải "golangci-lint >= v2.13 là lint được Go 1.27". Quy tắc đúng: **binary golangci-lint phải

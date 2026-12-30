@@ -10,8 +10,8 @@ Tài liệu viết bằng tiếng Việt; code, tên lệnh và API giữ nguyê
 
 | | |
 | --- | --- |
-| Nền tảng | Go **1.27.5** (stable, 2026-12-08) · language directive giữ `go 1.26` |
-| Công cụ | golangci-lint v2.16.0 · sqlc v1.31.1 · pgx v5.11.0 · goose · Wails v3.2.0 |
+| Nền tảng | Go **1.27.5** (stable, 2026-12-08) · language directive `go 1.26.0` (Go 1.27 tự chuẩn hoá dạng này) |
+| Công cụ | golangci-lint v2.16.0 · sqlc v1.31.1 · pgx v5.11.0 · `x/text` v0.45.0 · goose · Wails v3.2.0 |
 | Khối lượng | 28 tài liệu (~5.100 dòng) · template 936 dòng Go + 633 dòng test · 24 test/bench/fuzz · 8 Agent Skills |
 | CI | xanh: gofmt · vet · lint · test -race · cover · govulncheck · namingcheck |
 
@@ -73,8 +73,10 @@ thư mục, symbol export phải có doc bắt đầu bằng chính tên, một 
 [`docs/FICTIONS-VA-SU-THAT.md`](docs/FICTIONS-VA-SU-THAT.md) ghi lại **cách** từng claim được kiểm
 chứng, và những chỗ chính người soạn đã sai rồi bị công cụ bác bỏ:
 
-- **`toolchain` ≠ language version.** Thêm `toolchain go1.27.5` (giữ `go 1.26`) làm `govulncheck` đi từ
-  **16 CVE trong stdlib mà code thực sự gọi tới** xuống **0** — không đổi dòng nghiệp vụ nào.
+- **`toolchain` ≠ language version.** Thêm `toolchain go1.27.5` (giữ nguyên dòng `go`) làm
+  `govulncheck` đi từ **16 CVE trong stdlib mà code thực sự gọi tới** xuống **0**, không đổi dòng
+  nghiệp vụ nào. Nhưng ngay khi thêm pgx, cổng này **bắt lại 2 CVE mới** (`golang.org/x/text@v0.29.0`,
+  pgx kéo transitively) — nâng toolchain không miễn nhiễm việc thêm dependency.
 - **Quy tắc lint thật khác quy tắc hay lan truyền.** Không phải "golangci-lint ≥ v2.13 thì lint được
   Go 1.27", mà *binary linter phải được build bằng Go ≥ version module đích*. Cùng bản v2.16.0: build
   bằng go1.26.4 thì từ chối chạy, build bằng go1.27.5 thì `0 issues`.
@@ -108,7 +110,7 @@ Hướng dẫn cài theo từng agent và cách đo hiệu quả:
 | --- | --- |
 | `gofmt` · `go vet` · `go build` · `go test` · `golangci-lint` (`0 issues`) · `namingcheck` (OK) | integration test Postgres (máy không có Docker) |
 | coverage: `core` 90.5% · `httpapi` 75.0% | `wails3 build` / `wails3 mcp` (mới xem `--help`) |
-| `govulncheck`: 16 CVE → 0 sau khi đổi toolchain | so sánh A/B "có skill" vs "không skill" |
+| `govulncheck` 4 lần chạy: 16 CVE → 0 (toolchain) → 2 CVE (pgx kéo `x/text`) → 0 (nâng v0.45.0) | so sánh A/B "có skill" vs "không skill" |
 | `go test -race` (CI Linux) · benchmark `-count=3` | |
 | `sqlc generate` · `wails3 init` ra scaffold thật | |
 

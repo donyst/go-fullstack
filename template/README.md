@@ -32,7 +32,7 @@ template/
       list_test.go
   migrations/0001_init_users.sql   # goose, có UNIQUE index + khối Down
   sqlc.yaml                        # config sqlc v1.31.1
-  go.mod                           # go 1.26 (language) + toolchain go1.27.5 (compiler)
+  go.mod                           # go 1.26.0 (language) + toolchain go1.27.5 (compiler)
   .golangci.yml                    # cổng lint duy nhất cho người lẫn AI
   Dockerfile                       # multi-stage, CGO_ENABLED=0, distroless nonroot
   Makefile                         # make check = cả cổng
@@ -85,15 +85,31 @@ Ba cái bẫy đã gặp thật khi dựng phần này (chi tiết ở
 `emit_methods_with_db_argument: true` khiến method nhận `db DBTX` — test truyền mock DBTX được mà
 không cần Postgres sống.
 
-## Vì sao `toolchain go1.27.5` mà `go 1.26`
+## Vì sao `toolchain go1.27.5` mà `go 1.26.0`
 
 Tách language version khỏi compiler: nhận bản vá bảo mật và cải thiện runtime/GC của 1.27 mà chưa mở
 tính năng ngôn ngữ mới (generic method, `uuid`, `encoding/json/v2` vẫn bị chặn tới khi sửa dòng `go`).
-Trên máy này `govulncheck` đi từ **16 CVE stdlib mà code gọi tới** (`crypto/tls@go1.26.4`) xuống **0**,
-không đổi một dòng nghiệp vụ nào.
 
-Lưu ý cho CI: `actions/setup-go` với `go-version-file` đọc directive `go`, **bỏ qua** `toolchain` → CI
-sẽ cài 1.26 và golangci-lint từ chối chạy. Đã ghim `go-version: "1.27.5"` trong workflow.
+`govulncheck ./...` đã chạy **bốn lần** trên module này, bốn kết quả khác nhau — và đó là lý do
+`go.mod` phải có `golang.org/x/text v0.45.0`:
+
+| Trạng thái | Kết quả |
+| --- | --- |
+| toolchain go1.26.4, chưa có pgx | **16 CVE** — `crypto/tls@go1.26.4`, trace chỉ thẳng `run → http.Server.ListenAndServe → tls.Conn.HandshakeContext` |
+| + `toolchain go1.27.5` | **0** |
+| + pgx v5.11.0 + sqlcgen | **2 CVE** — `golang.org/x/text@v0.29.0` (GO-2026-6629, GO-2026-5970) |
+| + `go get golang.org/x/text@v0.45.0` | **0** |
+
+Bài học: nâng toolchain **không** miễn nhiễm việc thêm dependency. `x/text` không phải dependency
+trực tiếp — tìm thủ phạm bằng `go mod graph | Select-String 'x/text@'`, nó chỉ ra
+`github.com/jackc/pgx/v5@v5.11.0 → golang.org/x/text@v0.29.0`.
+
+Hai lưu ý thực dụng:
+
+- **CI**: `actions/setup-go` với `go-version-file` đọc directive `go`, **bỏ qua** dòng `toolchain` → CI
+  cài Go cũ hơn dự kiến và golangci-lint từ chối chạy. Đã ghim `go-version: "1.27.5"` trong workflow.
+- `go mod tidy` trên Go 1.27 chuẩn hoá `go 1.26` thành **`go 1.26.0`** (đã gặp thật). Không đổi hành vi,
+  chỉ làm diff nhiễu; sửa tay lại thì lần tidy sau đổi lại.
 
 ## Cổng kiểm tra
 

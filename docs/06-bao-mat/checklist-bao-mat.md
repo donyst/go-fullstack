@@ -142,6 +142,45 @@ Nguyên tắc thực dụng:
 5. Tự hỏi trước khi import: stdlib đã có chưa? `strings`, `slices`, `maps`, `sort`, `time`,
    `encoding/*` giải quyết được phần lớn việc mà lib nhỏ hay để làm.
 
+### CVE transitif là sao? Bằng chứng từ chính template của repo này
+
+Thêm pgx vào template, `govulncheck` chạy bốn lần, bốn kết quả:
+
+| | Kết quả |
+| --- | --- |
+| toolchain cũ, chưa có pgx | 16 CVE (stdlib) |
+| nâng toolchain | 0 |
+| **thêm pgx v5.11.0** | **2 CVE** |
+| nâng `golang.org/x/text` lên v0.45.0 | 0 |
+
+Hai CVE ở dòng 3 **không nằm trong code nào tôi viết**, mà trong dependency của dependency:
+
+```text
+go mod graph | Select-String 'x/text@'
+  github.com/jackc/pgx/v5@v5.11.0  golang.org/x/text@v0.29.0     <- đây là thủ phạm
+```
+
+`GO-2026-6629` (panic khi parse input độc trong `x/text/secure/precis`) và `GO-2026-5970` (vòng lặp
+vô hạn). Trace mà `govulncheck` đưa ra chỉ rõ đường gọi — không phải báo cáo kiểu "package này có
+lỗ hổng":
+
+```text
+sqlcgen.Queries.InsertUser calls pgxpool.Pool.QueryRow,
+  which eventually calls precis.Profile.String
+```
+
+Ba điều rút ra:
+
+1. **Nâng toolchain không miễn nhiễm việc thêm dependency.** Một commit `go get pgx` có thể làm CI
+   bảo mật chuyển từ xanh sang đỏ.
+2. **Bảng "đã kiểm chứng" nào cũng có hạn dùng.** Ghi kèm ngày và phạm vi, đừng viết như chân lý.
+3. **Lỗi ở lib bạn không import trực tiếp vẫn là lỗi của bạn** khi khai thác được qua đường gọi thật.
+   Vì vậy `go list -m all` phải là thói quen, không phải tuỳ chọn.
+
+Cách sửa theo thứ tự ưu tiên: nâng dependency trung gian (`go get golang.org/x/text@latest`) →
+cHECK xem lib chính đã có bản mới hơn chưa (`go list -m -versions github.com/jackc/pgx/v5`) →
+nếu chưa thể nâng, ghi rõ CVE đang chấp nhận + đường gọi cụ thể + lý do, thay vì im lặng tắt cảnh báo.
+
 ## Khi bị lộ secret
 
 Không "đợi patch". Quy trình tối thiểu: revoke & rotate trước → kiểm tra audit log truy cập
@@ -153,4 +192,5 @@ biết rằng fork/clone vẫn còn) → viết lại history sự cố, không 
 - `os.Root` ở Go 1.24, `errors.AsType` 1.26, `goroutineleak` 1.26/1.27: `docs/sources/go1.24-notes.txt`, `go1.26-notes.txt`, `go1.27-notes.txt`
 - Vá bảo mật 1.27.5 đụng `net/http`, `mime/multipart`, `encoding/json`: `docs/sources/go-release-history.txt`
 - `govulncheck`: <https://go.dev/vuln/> · gosec: <https://github.com/securego/gosec>
-- Mẫu server timeout chạy thật ở `template/cmd/api/main.go` (đã build pass trên Go 1.26.4)
+- Mẫu server timeout chạy thật ở `template/cmd/api/main.go`; chuỗi 4 lần `govulncheck` ở
+  `docs/FICTIONS-VA-SU-THAT.md` (mục "Chuỗi CVE đầy đủ"), tái hiện được trên `template/`.

@@ -34,7 +34,7 @@ là tín hiệu bảo trì; xem cùng cột "push gần nhất".
 | `uptrace/bun` | 5.026 | 2026-11-27 | — | query-builder-first, ít magic hơn GORM |
 | `alexedwards/argon2id` | 733 | **2025-10-28** | — | **đứng yên hơn 1 năm** — xem hộp dưới |
 | `go-chi/chi` | chưa lấy được | — | v5.5.0 (14/10/2026) | router nhỏ, sát chuẩn |
-| `jackc/pgx` | chưa lấy được | — | v5.11.0 (07/09/2026) | driver Postgres chuẩn |
+| `jackc/pgx` | 14.595 | 2026-12-28 | v5.11.0 (07/09/2026) | driver Postgres chuẩn. **Lưu ý:** v5.11.0 kéo `golang.org/x/text@v0.29.0` transitively, dính GO-2026-6629 + GO-2026-5970 — phải `go get golang.org/x/text@v0.45.0`. Đã gặp thật khi dựng template. |
 | `go-gorm/gorm` | chưa lấy được | — | v1.31.2 (25/06/2026) | |
 | `ent/ent` | chưa lấy được | — | v0.14.6 (**23/03/2026**) | release chậm nhất nhóm ORM — cân nhắc kỹ |
 

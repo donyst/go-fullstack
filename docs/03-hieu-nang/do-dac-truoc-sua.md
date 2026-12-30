@@ -77,6 +77,49 @@ của **cùng một binary**, trong khi `B/op`/`allocs/op` cực ổn định (1
 mọi lần). Đó là lý do tồn tại của **`-count=10`** (một trung vị không có phương sai thì vô nghĩa) và
 **`benchstat`** (median + kiểm định Mann–Whitney U, in `p=` cho bạn kết luận).
 
+> [!NOTE]
+> Bảng trên đo ở **toolchain go1.26.4** với `BenchmarkServeHTTP` **bản cũ** — bản đó gộp GET + POST
+> trong một vòng nên ra 77 allocs. Sau này benchmark đã tách (POST không idempotent, xem hộp dưới),
+> nên chạy lại sẽ ra tên và số khác: `BenchmarkServeHTTP` giờ chỉ đo GET, thêm
+> `BenchmarkServeHTTPCreate` đo POST.
+>
+> Chạy lại trên toolchain go1.27.5 với `-count=3` (cùng máy, i7-1195G7), tỉ lệ max/min giữa các lần:
+>
+> | Benchmark | max/min |
+> | --- | --- |
+> | `ServeHTTPCreate` | 1.04 |
+> | `ServeHTTP` (GET) | 1.10 |
+> | `ServiceCreate` | 1.11 |
+> | `MemoryList` | 1.15 |
+> | `ListUsers` | **1.21** |
+>
+> Vẫn là chênh tới 21% cho **cùng một binary** — luận điểm "-count cao + benchstat" không đổi.
+> Con số 1.84× ở bảng trên là của phép đo cũ (`-count 10`, Go 1.26.4, benchmark gộp GET+POST).
+> Đừng mong chạy lại ra đúng số cũ; mong là nó **cũng dao động**, vì đó mới là điều đang được minh hoạ.
+
+### Bài học thứ hai từ chính benchmark này: vòng lặp có thể tự phá phép đo
+
+`BenchmarkServeHTTP` bản cũ POST **cứng một email**. Thêm dedupe email vào store thế là từ vòng 2 mọi
+request trả 409 → benchmark fail (`status = 409`), và nó **chỉ fail khi chạy đủ vòng**: với
+`-benchtime 1x` thì vẫn PASS.
+
+Ba quy tắc rút ra:
+
+1. Trước khi tin một benchmark lặp lại, hỏi: *vòng thứ 1000 có đang đo cùng việc với vòng thứ nhất
+   không?* Thao tác không idempotent (INSERT, tạo token, ghi log) thì mỗi vòng phải dùng input mới —
+   hoặc đừng benchmark nó theo cách này.
+2. Luôn chạy ở benchtime mặc định ít nhất một lần. `-benchtime 1x` để cho nhanh chỉ dùng khi debug.
+3. Số liệu đo được còn phải **đo đúng thứ bạn tưởng**. 15.418 ns/op ở bảng trên không phải "một request
+   HTTP" — nó là một GET **cộng** một POST, gộp trong cùng vòng lặp. Muốn tách chi phí từng endpoint
+   thì phải tách benchmark.
+
+Số mới trên toolchain go1.27.5 (`-count=3`, i7-1195G7), sau khi tách:
+
+```text
+BenchmarkServeHTTP-8         387765    3258 ns/op   6357 B/op   21 allocs/op   (GET)
+BenchmarkServeHTTPCreate-8   187081    5484 ns/op   7414 B/op   33 allocs/op   (POST)
+```
+
 ### Vì sao "chạy tay hai lần rồi so" luôn sai
 
 | Cách sai | Chuyện gì xảy ra thật trên máy này |

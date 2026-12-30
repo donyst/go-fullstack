@@ -46,5 +46,7 @@ Repo này không để đọc từ đầu đến cuối. Chọn theo việc bạ
   test chạy Postgres thật** — cần Docker, máy soạn không có nên chưa viết.
 - API Go của `pkg/application` (Wails) chưa kiểm chứng — cần chạy `wails3 init` để lấy scaffold thật;
   xem [`07-cong-cu/wails-desktop.md`](07-cong-cu/wails-desktop.md).
-- Đã chạy `govulncheck`: 16 CVE stdlib trên go1.26.4 → **0** sau khi thêm `toolchain go1.27.5`.
+- Đã chạy `govulncheck` bốn lần: 16 CVE (toolchain cũ) → 0 (nâng toolchain) → **2 CVE khi thêm pgx**
+  (`x/text@v0.29.0` transitively) → 0 (nâng `x/text` v0.45.0). Chuỗi đầy đủ ở
+  [`FICTIONS-VA-SU-THAT.md`](FICTIONS-VA-SU-THAT.md).
 - `docs/sources/` là snapshot ngày 30/12/2026 — chạy lại `scripts/fetch-sources.ps1` mỗi quý.
