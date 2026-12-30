@@ -1,0 +1,38 @@
+# Binary & build output
+/bin/
+/out/
+*.exe
+*.test
+*.prof
+*.out
+coverage.html
+
+# Cache
+/.golangci.cache/
+/gocache/
+
+# Vendor: chỉ commit khi chủ động vendoring
+/vendor/
+
+# Môi trường & secret — không bao giờ commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+/secrets/
+
+# IDE
+/.idea/
+/.vscode/
+*.swp
+
+# Frontend (khi dùng Wails/Vite)
+node_modules/
+web/dist/
+build/
+
+# Data cục bộ
+*.db
+*.sqlite
+/data/

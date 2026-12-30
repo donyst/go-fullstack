@@ -1,0 +1,73 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: fmt vet lint test vuln
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: template
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: template/go.mod
+          cache-dependency-path: template/go.sum
+
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; echo "chay: gofmt -w ."; exit 1; }
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v10
+        with:
+          version: v2.16.0
+          working-directory: template
+
+      - name: test (race + cover)
+        run: go test -race -coverprofile=cover.out -count=1 ./...
+
+      - name: coverage summary
+        run: go tool cover -func=cover.out | tail -1
+
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+      - name: namingcheck (luật cấu trúc của repo này)
+        run: |
+          cd ..
+          go run ./checks/namingcheck ./template
+
+  bench:
+    name: benchmark trước/sau
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: template
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: template/go.mod
+      - name: benchstat
+        run: |
+          go install golang.org/x/perf/cmd/benchstat@latest
+          git checkout -q origin/main
+          go test -run '^$' -bench . -benchmem -count=10 ./... > /tmp/base.txt
+          git checkout -q "${GITHUB_SHA}"
+          go test -run '^$' -bench . -benchmem -count=10 ./... > /tmp/head.txt
+          benchstat /tmp/base.txt /tmp/head.txt

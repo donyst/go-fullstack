@@ -1,0 +1,653 @@
+Cẩm nang Go 2026: tối ưu, công cụ, AI skills
+Soạn bởi Claude · cập nhật 30/12/2026
+Làm ngay trong 10 phút
+• Nâng lên Go 1.27.5 (phát hành 08/12/2026, có vá bảo mật net/http , encoding/json , 
+mime ).
+• Cài gopls , golangci-lint  v2.16.0, govulncheck , dlv .
+• Cho AI coding agent: cài bộ skill samber/cc-skills-golang  và gopls mcp .
+• Với dự án cũ: chạy go fix -diff ./...  để xem trước phần hiện đại hoá code, ưng thì 
+bỏ -diff .
+go install golang.org/x/tools/gopls@latest 
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 
+go install golang.org/x/vuln/cmd/govulncheck@latest 
+go install github.com/go-delve/delve/cmd/dlv@latest
+Go mới có gì đáng dùng
+Bản Điểm đáng chú ý
+1.24 tool  trong go.mod, b.Loop()  cho benchmark, os.Root , map kiểu Swiss Table
+1.25 testing/synctest , wg.Go() , GOMAXPROCS tự theo giới hạn CPU của container, 
+flight recorder
+1.26 Green Tea GC bật mặc định, go fix  viết lại, new(expr) , errors.AsType
+1.27 Generic method, encoding/json/v2 , package uuid , profile goroutineleak , 
+SIMD thử nghiệm
+Lưu ý khi lên 1.27:
+• encoding/json  (v1) giờ chạy trên lõi v2: hành vi giữ nguyên nhưng chữ trong thông báo 
+lỗi có thể khác. Test nào so chuỗi lỗi cần sửa.
+• gofmt  có thể đổi nhẹ khoảng trắng so với bản cũ.
+• golangci-lint  phải từ v2.13 trở lên mới lint được module go 1.27 .
+• Cấp phát nhỏ (< 80 byte) rẻ hơn tới 30%, chương trình thực tế nhanh thêm khoảng 1%.
+1 / 20
+
+Stack đề xuất: web API + app desktop quản trị
+Lớp Chọn Lý do
+Lõi nghiệp 
+vụ
+package Go thuần trong 
+internal/
+web và desktop dùng chung
+HTTP API net/http  + chi sát chuẩn, middleware nào cũng gắn được
+Desktop Wails v3 dùng webview hệ điều hành, không phải 
+Electron
+Frontend Vite + React + TypeScript dùng được cho cả web và Wails
+DB server PostgreSQL + pgx  + sqlc viết SQL thật, sinh code có kiểu
+DB cục bộ modernc.org/sqlite thuần Go, không cần CGO trên Windows
+Migration goose đơn giản
+Log log/slog có sẵn
+Wails v3.0.0 ra ngày 26/10/2026, bản v3.2.0 ra ngày 24/12/2026. Bản mới còn rất nóng nên 
+hãy ghim version cụ thể. FluidUI đi kèm 3.2 đang là thử nghiệm.
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0 
+wails3 doctor
+Kiến trúc hệ thống và cấu trúc thư mục
+Bắt đầu phẳng, chỉ thêm thư mục khi có lý do. Hướng dẫn chính thức của Go gợi ý để logic 
+server trong internal/  và gom các chương trình vào cmd/ . Repo golang-
+standards/project-layout  phổ biến nhưng không phải chuẩn chính thức.
+Sơ đồ hệ thống
+Mẫu cho hệ thống có web API, app quản trị và tác vụ nền:
+Trình duyệt (React) ──HTTPS──┐ 
+                             ▼ 
+App admin (Wails) ──HTTPS──> API (cmd/api) ──> PostgreSQL 
+                                                 ▲ 
+                             Worker (cmd/worker) ┘ 
+api, worker, admin chạy tại máy đều gọi chung internal/<tính năng>
+2 / 20
+
+App admin chạy cùng máy với dữ liệu thì gọi thẳng code nghiệp vụ. Khi server nằm trên VPS 
+thì đi qua API, đừng mở DB ra internet.
+Chọn kiểu nào
+Kiểu Khi nào dùng Cái giá
+1. Phẳng tool nhỏ, vài file lớn lên sẽ rối
+2. CLI nhiều lệnh con thêm một lớp cli
+3. Thư viện cho dự án khác import API công khai khó đổi
+4. Chia theo tầng CRUD nhỏ, ít domain sửa một tính năng phải mở nhiều 
+thư mục
+5. Chia theo tính 
+năng
+đa số sản phẩm phải giữ ranh giới giữa các tính 
+năng
+6. Hexagonal nghiệp vụ phức tạp, nhiều nguồn 
+vào ra
+nhiều interface và mapping
+7. Monorepo nhiều 
+app
+API, worker, desktop chung lõi build và CI phức tạp hơn
+8. Microservices nhiều team, cần deploy riêng vận hành, mạng, dữ liệu phân tán
+Gợi ý mặc định: kiểu 5, thêm kiểu 7 khi có hơn một chương trình.
+3 / 20
+
+Kiểu 1, 2, 3: tool, CLI, thư viện
+tool/                 # 1. phẳng 
+  go.mod 
+  main.go 
+  config.go 
+  config_test.go 
+mycli/                # 2. CLI 
+  go.mod 
+  cmd/mycli/main.go 
+  internal/cli/       # root.go, serve.go, migrate.go 
+  internal/config/ 
+mylib/                # 3. thư viện 
+  go.mod 
+  mylib.go            # API công khai ở gốc 
+  mylib_test.go 
+  example_test.go 
+  internal/parse/
+Kiểu 4: chia theo tầng
+internal/ 
+  handler/     order.go  user.go 
+  service/     order.go  user.go 
+  repository/  order.go  user.go 
+  model/       order.go  user.go
+4 / 20
+
+Kiểu 5: chia theo tính năng
+shop/ 
+  cmd/api/main.go          # chỉ đọc config, nối dây, chạy 
+  internal/ 
+    order/ 
+      order.go             # kiểu dữ liệu, quy tắc 
+      service.go           # use case 
+      handler.go           # HTTP 
+      postgres.go          # lưu trữ 
+      service_test.go 
+    user/ 
+      ... 
+    platform/              # hạ tầng dùng chung 
+      config/  db/  httpx/  logging/ 
+  migrations/ 
+  go.mod
+Kiểu 6: hexagonal
+internal/ 
+  domain/order/            # thuần Go, không import hạ tầng 
+  app/order/               # use case, khai báo port (interface) 
+  adapter/ 
+    inbound/http/ 
+    inbound/grpc/ 
+    outbound/postgres/ 
+    outbound/redis/
+Kiểu 7: monorepo API, worker, app admin
+myapp/ 
+  go.mod 
+  Taskfile.yml 
+  .golangci.yml 
+  cmd/ 
+    api/main.go 
+    worker/main.go 
+    admin/                 # app Wails 
+      main.go 
+      frontend/            # Vite + React của app admin 
+  internal/ 
+    order/  user/  platform/ 
+  web/                     # Vite + React cho khách 
+    embed.go               # nhúng dist vào API 
+5 / 20
+
+    src/ 
+    dist/ 
+  api/openapi.yaml 
+  migrations/ 
+  deploy/                  # Dockerfile, compose, systemd 
+  scripts/
+go:embed  không đọc được thư mục cha ( .. ). Vì vậy frontend phải nằm trong thư mục của 
+file Go nhúng nó, hoặc bên dưới. Cấu trúc Wails ở trên em chưa chạy thử với wails3 build .
+Kiểu 8: microservices
+platform/ 
+  services/ 
+    order/    go.mod  cmd/  internal/  migrations/ 
+    payment/  go.mod  cmd/  internal/  migrations/ 
+  pkg/        go.mod   # thư viện chung, giữ thật nhỏ 
+  proto/               # hợp đồng gRPC 
+  deploy/ 
+  go.work
+Mỗi service có database riêng. Chưa cần deploy riêng thì ở lại kiểu 5.
+Quy tắc phụ thuộc
+• main  được import mọi thứ. Không package nào import main .
+• File nghiệp vụ không import HTTP, SQL driver hay UI.
+• Interface khai báo ở nơi dùng. main  chọn bản cài đặt.
+• Tính năng này gọi tính năng kia qua interface nhỏ, không đọc thẳng bảng của nhau.
+• Go cấm import vòng. Gặp lỗi đó là ranh giới đang sai.
+// internal/order/service.go 
+type Store interface { 
+	 Save(ctx context.Context, o Order) error 
+} 
+type Service struct{ store Store } 
+func NewService(store Store) *Service { return &Service{store: store} }
+Để máy giữ luật giúp, thêm depguard  vào .golangci.yml :
+6 / 20
+
+linters: 
+  enable: 
+    - depguard 
+  settings: 
+    depguard: 
+      rules: 
+        nghiep_vu: 
+          files: 
+            - "**/internal/**/service.go" 
+          deny: 
+            - pkg: net/http 
+              desc: nghiệp vụ không biết HTTP 
+            - pkg: github.com/jackc/pgx 
+              desc: nghiệp vụ không biết DB
+Quy tắc đặt tên
+Đối tượng Quy tắc Đúng Tránh
+Thư mục 
+package
+chữ thường, ngắn, 
+trùng tên package
+order , httpx OrderService , 
+order_utils
+Thư mục 
+trong cmd
+tên file chạy, được 
+dùng gạch ngang
+cmd/api-server cmd/Main2
+File Go chữ thường, nhiều 
+từ nối bằng _
+order_repo.go OrderRepo.go
+Tên package danh từ rõ nghĩa auth , billing util , common , misc
+Kiểu dữ liệu không lặp tên 
+package
+order.Service order.OrderService
+Interface một 
+method
+đuôi -er Reader , Notifier IReader
+Viết tắt giữ cùng kiểu chữ userID , HTTPServer userId , HttpServer
+Getter không tiền tố Get u.Name() u.GetName()
+Lỗi ErrX , XError ErrNotFound NotFoundErr
+Migration số thứ tự và hành 
+động
+00001_create_orders.sql new.sql
+Route danh từ số nhiều, 
+có version
+/api/v1/orders /getOrder
+7 / 20
+
+Đối tượng Quy tắc Đúng Tránh
+Bảng, cột snake_case order_items OrderItems
+Biến môi 
+trường
+tiền tố app, chữ 
+hoa
+APP_DATABASE_URL db
+Component 
+React
+PascalCase OrderTable.tsx order_table.tsx
+Lý do tránh util  và common  có trong bài Package names của Go: tên không nói gì về nội 
+dung và package cứ phình ra.
+Tên file và thư mục có nghĩa đặc biệt
+Tên Go hiểu là
+*_test.go chỉ biên dịch khi test
+*_windows.go , *_linux.go chỉ build cho hệ điều hành đó
+*_amd64.go , *_arm64.go , *_wasm.go chỉ build cho kiến trúc đó
+internal/ chỉ code cùng cây thư mục cha import được
+testdata/ dữ liệu test, ./...  bỏ qua
+tên bắt đầu bằng _  hoặc . bị bỏ qua
+vendor/ bản sao dependency
+Hay dính nhất: đặt report_windows.go  cho báo cáo về Windows, rồi trên Linux hàm biến 
+mất.
+Giữ dự án dễ bảo trì
+• Một package làm một việc, nói được trong một câu.
+• File quá dài thì tách theo chủ đề, trong cùng package, chưa cần thư mục mới.
+• Không tạo pkg/  nếu chưa có ai bên ngoài import.
+• Config đọc một chỗ, truyền xuống. Không gọi os.Getenv  rải rác.
+• Tránh biến global và init()  có tác dụng phụ.
+• Trên Windows, dùng Taskfile.yml  để gom lệnh build, test, lint.
+Khung khởi tạo nhanh trên PowerShell:
+8 / 20
+
+go mod init github.com/ten-cua-ban/myapp 
+mkdir cmd\api, cmd\worker, internal\order, internal\platform\db, migrations
+Thư viện theo nhóm
+Nhu cầu Gợi ý
+Router / framework net/http , chi , Gin, Echo v5, Fiber v3
+OpenAPI huma , swaggo/swag
+Validate go-playground/validator
+CLI / config cobra , viper , caarlos0/env
+Đồng thời golang.org/x/sync/errgroup , singleflight
+Rate limit golang.org/x/time/rate
+WebSocket github.com/coder/websocket
+Redis redis/go-redis
+ORM (nếu thích) GORM, ent
+Test testify , testcontainers-go , go.uber.org/goleak
+Quan sát Prometheus client, OpenTelemetry
+gRPC grpc-go , buf
+Chọn framework: net/http  cho service nhỏ, thêm chi  khi cần nhóm route và middleware, 
+Gin hoặc Echo khi muốn sẵn binding. Fiber chạy trên fasthttp , không cùng hệ net/http , 
+chỉ chọn khi đã đo thấy HTTP là nút thắt.
+Code chuẩn và an toàn
+• Luôn xử lý lỗi, bọc bằng fmt.Errorf("tạo đơn: %w", err) , so sánh bằng errors.Is  
+và errors.As . Log một lần ở tầng ngoài cùng.
+• context.Context  là tham số đầu tiên, không cất trong struct.
+• Interface khai báo ở phía dùng, càng nhỏ càng tốt. Nhận interface, trả struct.
+• Không dùng panic  cho lỗi bình thường.
+• Tiền dùng số nguyên, không dùng float .
+• HTTP client và server đều phải có timeout.
+9 / 20
+
+func main() { 
+    ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, 
+syscall.SIGTERM) 
+    defer stop() 
+    mux := http.NewServeMux() 
+    mux.HandleFunc("GET /users/{id}", func(w http.ResponseWriter, r 
+*http.Request) { 
+        fmt.Fprintln(w, r.PathValue("id")) 
+    }) 
+    srv := &http.Server{ 
+        Addr:              ":8080", 
+        Handler:           mux, 
+        ReadHeaderTimeout: 5 * time.Second, 
+        ReadTimeout:       15 * time.Second, 
+        WriteTimeout:      30 * time.Second, 
+        IdleTimeout:       60 * time.Second, 
+    } 
+    go func() { 
+        if err := srv.ListenAndServe(); err != nil && !errors.Is(err, 
+http.ErrServerClosed) { 
+            slog.Error("server", "err", err) 
+            stop() 
+        } 
+    }() 
+    <-ctx.Done() 
+    shutdownCtx, cancel := context.WithTimeout(context.Background(), 
+10*time.Second) 
+    defer cancel() 
+    if err := srv.Shutdown(shutdownCtx); err != nil { 
+        slog.Error("shutdown", "err", err) 
+    } 
+}
+Đồng thời
+• Mỗi goroutine phải biết rõ khi nào nó dừng.
+• Giới hạn số goroutine, đừng go  vô hạn theo input.
+• Bên gửi đóng channel, không phải bên nhận.
+• Trạng thái chia sẻ đơn giản thì dùng sync.Mutex , truyền việc thì dùng channel.
+10 / 20
+
+g, ctx := errgroup.WithContext(ctx) 
+g.SetLimit(8) 
+for _, job := range jobs { 
+    g.Go(func() error { return handle(ctx, job) }) 
+} 
+if err := g.Wait(); err != nil { 
+    return err 
+}
+Tối ưu hiệu năng
+Thứ tự làm: đặt mục tiêu → đo → sửa một chỗ → đo lại. Thường lợi nhất là sửa thuật toán, truy 
+vấn DB và I/O, sau đó mới tới cấp phát bộ nhớ.
+Benchmark
+func BenchmarkEncode(b *testing.B) { 
+    u := newUser() 
+    b.ReportAllocs() 
+    for b.Loop() { 
+        if _, err := json.Marshal(u); err != nil { 
+            b.Fatal(err) 
+        } 
+    } 
+}
+go install golang.org/x/perf/cmd/benchstat@latest 
+go test -run='^$' -bench=. -benchmem -count=10 ./... > old.txt 
+# sửa code 
+go test -run='^$' -bench=. -benchmem -count=10 ./... > new.txt 
+benchstat old.txt new.txt
+Profiling
+Mở pprof trên cổng riêng, chỉ nghe localhost. Không bao giờ để lộ ra internet.
+import _ "net/http/pprof" 
+// server API phải dùng mux riêng như ví dụ ở trên 
+go func() { log.Println(http.ListenAndServe("localhost:6060", nil)) }()
+11 / 20
+
+Triệu chứng Công cụ
+CPU cao go tool pprof -http=:8081 
+http://localhost:6060/debug/pprof/profile?seconds=30
+RAM tăng dần heap profile, so hai lần chụp bằng -base
+GC chạy nhiều heap với -sample_index=alloc_objects
+Chậm mà CPU thấp block, mutex profile (phải bật trong code), go tool trace
+Goroutine rò rỉ /debug/pprof/goroutineleak  (1.27)
+Xem biến nào lên heap go build -gcflags=-m ./...
+Giảm cấp phát
+• Cấp sẵn dung lượng: make([]T, 0, n) , make(map[K]V, n) .
+• Nối chuỗi trong vòng lặp bằng strings.Builder .
+• Stream bằng io.Reader / io.Writer  thay vì đọc hết vào RAM.
+• Dùng lại http.Client , đóng resp.Body .
+• sync.Pool  chỉ khi profile cho thấy cần.
+• Tránh reflection và fmt.Sprintf  trên đường nóng.
+GC
+• GOGC  mặc định 100. Tăng lên thì GC ít hơn, tốn RAM hơn.
+• Trong container, đặt GOMEMLIMIT  thấp hơn giới hạn RAM, chừa khoảng 10–20%. Giữ 
+GOGC , đừng tắt.
+• Sau khi nâng Go, đo lại trước khi giữ các tham số cũ.
+PGO
+Lấy CPU profile từ tải thật, lưu thành default.pgo  trong thư mục main , build như bình 
+thường. Số chính thức (tính đến Go 1.22) là nhanh hơn khoảng 2–14%.
+curl -o cmd/api/default.pgo "http://localhost:6060/debug/pprof/profile?seconds=30" 
+go build -trimpath -ldflags="-s -w" ./cmd/api
+Trên PowerShell, dùng curl.exe .
+12 / 20
+
+Testing
+func TestAbs(t *testing.T) { 
+    tests := []struct { 
+        name     string 
+        in, want int 
+    }{ 
+        {"dương", 2, 2}, 
+        {"âm", -2, 2}, 
+    } 
+    for _, tc := range tests { 
+        t.Run(tc.name, func(t *testing.T) { 
+            if got := Abs(tc.in); got != tc.want { 
+                t.Errorf("Abs(%d) = %d, want %d", tc.in, got, tc.want) 
+            } 
+        }) 
+    } 
+}
+• go test -race -cover ./...  (trên Windows, -race  cần CGO và trình biên dịch C 
+như MinGW-w64).
+• Fuzz cho code parse dữ liệu ngoài: go test -fuzz=FuzzParse ./internal/core .
+• Code có timer và goroutine: dùng testing/synctest .
+• Test DB trên Postgres thật bằng testcontainers-go .
+Công cụ hỗ trợ
+Công cụ Việc Cài bằng go install
+gopls language server golang.org/x/tools/gopls@latest
+golangci-lint gộp nhiều linter xem mục đầu
+staticcheck phân tích tĩnh honnef.co/go/tools/cmd/staticcheck@latest
+govulncheck tìm lỗ hổng có thật sự 
+được gọi
+golang.org/x/vuln/cmd/govulncheck@latest
+dlv debugger github.com/go-delve/delve/cmd/dlv@latest
+air tự reload khi sửa code github.com/air-verse/air@latest
+sqlc sinh code từ SQL github.com/sqlc-dev/sqlc/cmd/sqlc@latest
+13 / 20
+
+Công cụ Việc Cài bằng go install
+goose migration github.com/pressly/goose/v3/cmd/goose@lates
+t
+gofumpt format chặt hơn mvdan.cc/gofumpt@latest
+gotestsum output test dễ đọc gotest.tools/gotestsum@latest
+goreleaser đóng gói phát hành github.com/goreleaser/goreleaser/v2@latest
+Để cả team dùng cùng version, ghim tool vào go.mod:
+go get -tool golang.org/x/vuln/cmd/govulncheck@latest 
+go tool govulncheck ./...
+IDE: VS Code với extension Go (miễn phí) hoặc GoLand.
+Lint và CI
+.golangci.yml :
+version: "2" 
+linters: 
+  default: standard 
+  enable: 
+    - bodyclose 
+    - errorlint 
+    - gosec 
+    - noctx 
+    - revive 
+    - rowserrcheck 
+    - sqlclosecheck 
+formatters: 
+  enable: 
+    - gofumpt 
+    - goimports
+.github/workflows/ci.yml :
+14 / 20
+
+name: ci 
+on: [push, pull_request] 
+jobs: 
+  test: 
+    runs-on: ubuntu-latest 
+    steps: 
+      - uses: actions/checkout@v5 
+      - uses: actions/setup-go@v6 
+        with: 
+          go-version: "1.27.5" 
+      - run: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0 
+      - run: golangci-lint run 
+      - run: go test -race -cover ./... 
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+Dockerfile :
+FROM golang:1.27.5 AS build 
+WORKDIR /src 
+COPY go.mod go.sum ./ 
+RUN go mod download 
+COPY . . 
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /api ./cmd/api 
+FROM gcr.io/distroless/static-debian12:nonroot 
+COPY --from=build /api /api 
+ENTRYPOINT ["/api"]
+Skill cho AI coding agent
+Bộ skill Go
+• samber/cc-skills-golang: bộ đầy đủ nhất em tìm thấy, chừng 4,2k sao, gồm code style, 
+concurrency, testing, performance, security, database, gopls... Nên chọn trước.
+• lucas-varjao/golang-skills: bản chọn lọc lại từ bộ trên cho Claude Code và Codex.
+• eduardo-sl/go-agent-skills: có skill review hiệu năng khá gọn.
+# mọi agent hỗ trợ chuẩn Agent Skills 
+npx skills add https://github.com/samber/cc-skills-golang --all 
+# Claude Code 
+/plugin marketplace add samber/cc 
+/plugin install cc-skills-golang@samber
+15 / 20
+
+Nên đọc qua nội dung skill trước khi cài: đó là chỉ dẫn mà agent sẽ làm theo, có thể kèm 
+script. Nếu tốn context, chỉ cài golang-performance , golang-concurrency , golang-
+testing , golang-security , golang-error-handling , golang-gopls .
+gopls MCP
+Giúp agent tra định nghĩa, tham chiếu, lỗi biên dịch đúng theo code của bạn. Tính năng còn 
+thử nghiệm.
+claude mcp add gopls -- gopls mcp 
+gopls mcp -instructions > GOPLS.md
+Agent khác hỗ trợ MCP: cấu hình command gopls , args mcp .
+Luật dán vào AGENTS.md hoặc CLAUDE.md
+- Go 1.27. Ưu tiên standard library, hỏi trước khi thêm dependency. 
+- Sửa xong phải chạy: gofmt, go vet, golangci-lint run, go test ./... 
+- Không bỏ qua error. Mọi I/O nhận context.Context và có timeout. 
+- Mọi goroutine phải có đường thoát. 
+- Tối ưu hiệu năng phải kèm benchmark trước và sau. 
+- Không sửa file sinh tự động.
+Go 1.28: chuẩn bị cho 2027
+Go 1.28 dự kiến ra tháng 2/2027. Phần này dựa trên bản nháp release notes, còn có thể đổi, 
+chưa nên dùng cho production.
+Thay đổi Ý nghĩa với dự án
+Được bỏ tên kiểu khi suy ra được: var p 
+*Point = {1, 2}
+code gọn hơn
+Cấm string(x)  với số nguyên không phải 
+byte , rune
+code cũ có thể không build: dùng 
+strconv.Itoa  nếu muốn chuỗi số
+Build nhanh hơn khoảng 20%, file object nhỏ 
+hơn khoảng 20%
+CI và máy dev đỡ tốn
+sync.Counter bộ đếm chia shard cho chỗ ghi rất nhiều
+Profile procmem giải thích vì sao RAM thật lớn hơn heap profile
+Connection pool của http.Transport  viết 
+lại
+giới hạn kết nối áp cho cả HTTP/2: xem lại 
+MaxConnsPerHost
+16 / 20
+
+Thay đổi Ý nghĩa với dự án
+Giới hạn parse form, query ở http.Server chống input quá lớn
+vet mới: scannererr , sqlrowserr bắt lỗi quên Err()  sau vòng lặp
+SIMD: simd , simd/archsimd tăng tốc xử lý mảng lớn
+Bản cuối chạy trên macOS 13 1.29 cần macOS 14
+Cẩm nang tối ưu nâng cao 2026–2027
+Tìm nút thắt trước, rồi mới chọn mục tương ứng bên dưới.
+HTTP và API
+• MaxIdleConnsPerHost  mặc định chỉ là 2. Gọi nhiều tới một host thì tăng lên.
+• Đọc hết và đóng resp.Body  để dùng lại kết nối.
+• Giới hạn body vào bằng http.MaxBytesReader .
+• Dữ liệu lớn thì stream và phân trang.
+tr := http.DefaultTransport.(*http.Transport).Clone() 
+tr.MaxIdleConns = 200 
+tr.MaxIdleConnsPerHost = 50 
+client := &http.Client{Transport: tr, Timeout: 10 * time.Second}
+Database
+• Đo bằng EXPLAIN (ANALYZE, BUFFERS)  trước khi sửa code Go.
+• Bỏ truy vấn N+1: dùng JOIN  hoặc WHERE id = ANY($1) .
+• Ghi hàng loạt bằng batch hoặc CopyFrom  của pgx .
+• Đặt trần pool theo sức của DB, tính cả số bản đang chạy.
+• Transaction ngắn, không gọi API ngoài khi đang giữ transaction.
+Bộ nhớ và CPU
+• Cắt một đoạn nhỏ từ slice hay chuỗi lớn vẫn giữ cả khối. Dùng slices.Clone , 
+strings.Clone .
+• Nhiều con trỏ làm GC tốn hơn. Slice giá trị thường rẻ hơn slice con trỏ, nhưng phải đo.
+• Struct có hàng triệu bản thì xếp lại field để bớt padding.
+• JSON: dùng struct thay map[string]any , luồng lớn thì dùng jsontext .
+• GOAMD64=v3  chỉ khi mọi máy chạy đều hỗ trợ.
+17 / 20
+
+go run 
+golang.org/x/tools/go/analysis/passes/fieldalignment/cmd/fieldalignment@lates
+t ./... 
+go build -gcflags="-d=ssa/check_bce" ./...
+Tranh chấp khoá
+• Thu nhỏ vùng giữ khoá, không làm I/O trong đó.
+• Một số đếm thì dùng atomic . Từ 1.28 có sync.Counter  cho ghi dày đặc.
+• Map bị tranh chấp nhiều thì chia shard.
+• Nhiều request cùng lấy một dữ liệu thì gộp bằng singleflight .
+Lâu lâu mới chậm: flight recorder
+Giữ trace gần nhất trong RAM, chỉ ghi ra khi có sự cố (từ Go 1.25).
+fr := trace.NewFlightRecorder(trace.FlightRecorderConfig{ 
+	 MinAge:   5 * time.Second, 
+	 MaxBytes: 10 << 20, 
+}) 
+if err := fr.Start(); err != nil { 
+	 log.Fatal(err) 
+} 
+// khi một request chạy quá ngưỡng: 
+if _, err := fr.WriteTo(file); err != nil { 
+	 slog.Error("flight recorder", "err", err) 
+}
+Đo tải
+Dùng k6 , vegeta  hoặc hey . Theo dõi p50, p95, p99, tỷ lệ lỗi, CPU, RAM. Đừng chỉ nhìn số 
+trung bình.
+Kinh nghiệm thực chiến
+Bẫy hay gặp
+Bẫy Cách tránh
+Con trỏ nil  nằm trong interface thì interface 
+khác nil
+trả nil  trực tiếp
+18 / 20
+
+Bẫy Cách tránh
+append  sửa lây sang slice khác slices.Clone  hoặc s[:n:n]
+Ghi map đồng thời làm chết cả chương trình mutex, chạy test -race
+panic  trong goroutine con làm sập process recover  ngay trong goroutine đó
+defer  trong vòng lặp dài tách thành hàm
+sql.Open  chưa hề kết nối gọi PingContext
+Quên rows.Err() kiểm tra sau vòng lặp
+http.DefaultClient  không có timeout tự tạo client
+Goroutine kẹt khi gửi channel sau timeout channel có buffer hoặc select  với 
+ctx.Done()
+Copy struct chứa Mutex dùng con trỏ, chạy go vet
+So time.Time  bằng == dùng t.Equal
+Số int64  lớn bị lệch ở JavaScript gửi dạng chuỗi
+Lời khuyên cũ đã lỗi thời
+Trước đây Bây giờ
+v := v  trong vòng lặp không cần từ 1.22
+Dừng timer để khỏi rò rỉ từ 1.23, timer bỏ đó vẫn được GC thu
+Thêm automaxprocs 1.25 tự làm
+interface{} , sort.Slice , ioutil any , slices.SortFunc , io  và os
+Thư viện JSON ngoài để nhanh đo lại với 1.27 trước
+Thư viện UUID ngoài package uuid  từ 1.27
+Sách và bài viết cũ vẫn đáng đọc, nhưng đối chiếu với bảng này.
+Checklist trước khi cho khách dùng
+Tắt server êm, có /healthz  và /readyz
+Timeout cho mọi lời gọi ra ngoài
+Retry có backoff và jitter, chỉ cho thao tác lặp lại an toàn
+Idempotency key cho thao tác tạo đơn, trừ tiền
+19 / 20
+
+Rate limit và giới hạn kích thước request
+Log có request ID, không chứa mật khẩu hay token
+Migration tương thích với bản đang chạy
+Backup đã thử khôi phục
+govulncheck  sạch, pprof không lộ ra ngoài
+Biết cách quay lại bản trước
+Thư mục tài liệu
+Ngôn ngữ và công cụ
+• Tour of Go, Go by Example, Effective Go (nền tảng tốt, nhưng cũ)
+• Language Spec, Memory Model, Standard library
+• Modules Reference, Tổ chức module
+• gopls MCP, golangci-lint
+Hiệu năng, bảo mật, dữ liệu
+• Diagnostics, GC Guide, PGO
+• Security best practices, Quản lý lỗ hổng, Fuzzing
+• Làm việc với database
+Phong cách và kinh nghiệm
+• Google Go Style Guide, Uber Go Style Guide
+• Code Review Comments, Package names
+• 100 Go Mistakes
+Theo dõi bản mới
+• Go blog, Lịch sử phát hành, Golang Weekly
+• Release notes 1.27, bản nháp 1.28
+• Wails v3
+20 / 20

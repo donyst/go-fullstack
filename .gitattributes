@@ -1,0 +1,12 @@
+# Normalize line endings: repo có file sinh trên Windows lẫn chạy trên CI Linux.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.pdf binary
+*.ico binary
+
+# Nguồn thô đã tải để đối chiếu — không cần diff trong PR review
+docs/sources/*.txt linguist-generated=true
+docs/sources/*.json linguist-generated=true
+*.pb.go linguist-generated=true

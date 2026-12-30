@@ -1,0 +1,182 @@
+﻿[
+    {
+        "repo":  "gin-gonic/gin",
+        "stars":  89892,
+        "pushed":  "2026-12-27",
+        "archived":  false
+    },
+    {
+        "repo":  "labstack/echo",
+        "stars":  32930,
+        "pushed":  "2026-12-20",
+        "archived":  false
+    },
+    {
+        "repo":  "gofiber/fiber",
+        "stars":  41243,
+        "pushed":  "2026-12-30",
+        "archived":  false
+    },
+    {
+        "repo":  "danielgtaylor/huma",
+        "stars":  4648,
+        "pushed":  "2026-12-22",
+        "archived":  false
+    },
+    {
+        "repo":  "go-playground/validator",
+        "stars":  20256,
+        "pushed":  "2026-12-24",
+        "archived":  false
+    },
+    {
+        "repo":  "spf13/cobra",
+        "stars":  45010,
+        "pushed":  "2026-12-19",
+        "archived":  false
+    },
+    {
+        "repo":  "spf13/viper",
+        "stars":  30629,
+        "pushed":  "2026-12-21",
+        "archived":  false
+    },
+    {
+        "repo":  "stretchr/testify",
+        "stars":  26264,
+        "pushed":  "2026-11-20",
+        "archived":  false
+    },
+    {
+        "repo":  "testcontainers/testcontainers-go",
+        "stars":  5076,
+        "pushed":  "2026-12-30",
+        "archived":  false
+    },
+    {
+        "repo":  "redis/go-redis",
+        "stars":  22300,
+        "pushed":  "2026-12-28",
+        "archived":  false
+    },
+    {
+        "repo":  "coder/websocket",
+        "stars":  5641,
+        "pushed":  "2026-12-22",
+        "archived":  false
+    },
+    {
+        "repo":  "uptrace/bun",
+        "stars":  5026,
+        "pushed":  "2026-11-27",
+        "archived":  false
+    },
+    {
+        "repo":  "gojuno/pgcomment",
+        "stars":  "404",
+        "pushed":  "-",
+        "archived":  "-"
+    },
+    {
+        "repo":  "samber/lo",
+        "stars":  21456,
+        "pushed":  "2026-12-30",
+        "archived":  false
+    },
+    {
+        "repo":  "samber/oops",
+        "stars":  1000,
+        "pushed":  "2026-12-01",
+        "archived":  false
+    },
+    {
+        "repo":  "samber/hot",
+        "stars":  289,
+        "pushed":  "2026-12-01",
+        "archived":  false
+    },
+    {
+        "repo":  "samber/slog-multi",
+        "stars":  647,
+        "pushed":  "2026-10-23",
+        "archived":  false
+    },
+    {
+        "repo":  "uber-go/zap",
+        "stars":  24732,
+        "pushed":  "2026-09-16",
+        "archived":  false
+    },
+    {
+        "repo":  "open-telemetry/opentelemetry-go",
+        "stars":  6643,
+        "pushed":  "2026-12-29",
+        "archived":  false
+    },
+    {
+        "repo":  "grpc/grpc-go",
+        "stars":  23154,
+        "pushed":  "2026-12-29",
+        "archived":  false
+    },
+    {
+        "repo":  "golang-migrate/migrate",
+        "stars":  19192,
+        "pushed":  "2026-12-21",
+        "archived":  false
+    },
+    {
+        "repo":  "sqlc-dev/sqlc",
+        "stars":  18703,
+        "pushed":  "2026-12-30",
+        "archived":  false
+    },
+    {
+        "repo":  "pressly/goose",
+        "stars":  11914,
+        "pushed":  "2026-12-26",
+        "archived":  false
+    },
+    {
+        "repo":  "air-verse/air",
+        "stars":  24221,
+        "pushed":  "2026-12-24",
+        "archived":  false
+    },
+    {
+        "repo":  "goreleaser/goreleaser",
+        "stars":  16228,
+        "pushed":  "2026-12-30",
+        "archived":  false
+    },
+    {
+        "repo":  "golang-jwt/jwt",
+        "stars":  9291,
+        "pushed":  "2026-12-04",
+        "archived":  false
+    },
+    {
+        "repo":  "alexedwards/argon2id",
+        "stars":  733,
+        "pushed":  "2025-10-28",
+        "archived":  false
+    },
+    {
+        "repo":  "oklog/ulid",
+        "stars":  5049,
+        "pushed":  "2026-10-29",
+        "archived":  false
+    },
+    {
+        "repo":  "google/uuid",
+        "stars":  6170,
+        "pushed":  "2024-11-14",
+        "archived":  false
+    },
+    {
+        "repo":  "golang/example",
+        "stars":  2987,
+        "pushed":  "2026-09-17",
+        "archived":  false
+    }
+]

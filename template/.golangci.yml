@@ -1,0 +1,75 @@
+version: "2"
+
+# Một cấu hình lint cho cả người và AI. Muốn đội khác nhau "nghĩ giống nhau" thì
+# cổng kiểm tra phải giống nhau trước đã.
+linters:
+  default: standard          # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    # --- lỗi thật, không phải sở thích ---
+    - bodyclose            # resp.Body không đóng -> leak connection
+    - errorlint            # bắt so sánh lỗi bằng chuỗi / thiếu %w
+    - copyloopvar          # bắt lỗi biến vòng lặp (đã sửa ở 1.22 nhưng code cũ còn)
+    - durationcheck        # 2*time.Second * 3*time.Second -> ra nano vô nghĩa
+    - errname              # sentinel phải ErrXxx, error type phải XxxError
+    - exhaustive           # switch trên enum thiếu branch
+    - gosec                # quét mẫu lỗi bảo mật
+    - intrange             # for i := 0; i < n -> for i := range n
+    - makezero             # make([]T, n, m) với n > 0 rồi append
+    - nilerr             # return nil dù err != nil
+    - noctx                # http.NewRequest thiếu context
+    - rowserrcheck         # rows.Err() không được kiểm tra
+    - sqlclosecheck        # sql.Rows / sql.Tx không đóng
+    - revive               # siêu tập quy ước phong cách (thay golint)
+    - unconvert            # ép kiểu thừa
+    - unparam              # tham số không bao giờ đổi
+    - wastedassign
+
+  settings:
+    revive:
+      rules:
+        - name: exported          # doc comment phải bắt đầu bằng tên symbol
+        - name: package-comments
+        - name: indent-error-flow
+        - name: early-return
+        - name: context-as-argument
+        - name: unexported-return
+        - name: error-strings     # lỗi không viết hoa đầu câu, không kết thúc bằng dấu chấm
+        - name: errorf
+        - name: blank-imports
+        - name: range             # dùng range thay for i := 0..len
+        - name: receiver-naming
+        - name: time-naming
+        - name: error-naming
+    errcheck:
+      check-type-assertions: true
+      check-blank: false          # `_ = f()` có chủ đích, để cho lint khác soi
+    gosec:
+      excludes:
+        - G104                    # trùng errcheck
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment          # quá khắc khe cho PR đầu tiên; bật sau khi code ổn định
+
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - legacy
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - unparam
+          - errcheck
+          - gosec
+
+formatters:
+  enable:
+    - gofumpt      # chặt hơn gofmt: bỏ empty line thừa, nhất quán hơn
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/example/go-fullstack-template

@@ -1,0 +1,187 @@
+# Sự thật đã kiểm chứng (nền của mọi tài liệu trong repo này)
+
+Mọi con số và nhận định dưới đây đã được đối chiếu trực tiếp với nguồn chính thống
+tải về trong `docs/sources/` ngày 30/12/2026. **Không thêm con số nào khác** vào tài
+liệu nếu chưa có ở đây; nếu phải nói điều chưa kiểm chứng thì ghi rõ `(chưa kiểm chứng)`.
+
+## Phiên bản Go
+
+| Mục | Giá trị | Nguồn |
+| --- | --- | --- |
+| Bản stable mới nhất | **go1.27.5**, phát hành 2026-12-08 | `go-dl-json.txt`, `go-release-history.txt` |
+| Bản stable hỗ trợ song song | go1.26.12 | `go-dl-json.txt` |
+| go1.27.0 | phát hành 2026-08-19 | `go-release-history.txt` |
+| go1.26.0 | phát hành 2026-02-10 | `go-release-history.txt` |
+| Vá bảo mật trong 1.27.5 | `encoding/json`, `encoding/json/v2`, `mime`, `mime/multipart`, `net/http`; kèm bug fix cgo, go command, compiler, runtime, `crypto/fips140`, `crypto/tls`, `net`, `net/http`, `time` | `go-release-history.txt` |
+| Máy soạn đang cài | go1.26.4 windows/amd64 | `go version` |
+
+## Tính năng — bản nào thực sự mang lại (đã grep release notes)
+
+| Tính năng | Bản | Ghi chú |
+| --- | --- | --- |
+| `tool` directive trong go.mod | 1.24 | ghim version tool cho cả team |
+| `b.Loop()` cho benchmark | 1.24 | đơn giản hơn `for i := 0; i < b.N; i++` |
+| `os.Root` | 1.24 | giới hạn thao tác file trong một cây thư mục |
+| Map kiểu Swiss Table | 1.24 | chỉ xuất hiện trong notes 1.24 |
+| `testing/synctest` GA | 1.25 | 1.24 mới là GOEXPERIMENT; API cũ gỡ ở 1.26 |
+| `WaitGroup.Go` | 1.25 | nằm ở package `sync`, **không phải** 1.26 |
+| GOMAXPROCS tự theo giới hạn CPU của container | 1.25 | |
+| Flight recorder | 1.25 | |
+| `encoding/json/v2` thử nghiệm | 1.25 | bắt đầu dưới GOEXPERIMENT |
+| Green Tea GC bật mặc định | 1.26 | "previously available as an experiment in Go 1.25" |
+| `go fix` viết lại, thành nhà của "modernizers" | 1.26 | chạy trên cùng framework phân tích với `go vet` |
+| `errors.AsType` | 1.26 | bản generic của `As`, an toàn kiểu và nhanh hơn |
+| `new(expr)` | 1.26 | ví dụ `Age: new(yearsSince(born))` |
+| `simd/archsimd` thử nghiệm | 1.26 | `GOEXPERIMENT=simd` |
+| Generic methods (method tự khai báo type parameter) | 1.27 | **không** áp dụng cho method của interface |
+| `encoding/json/v2` + `encoding/json/jsontext` chính thức | 1.27 | `encoding/json` (v1) giờ chạy trên lõi v2 |
+| Package `uuid` trong stdlib | 1.27 | sinh và parse UUID |
+| Package `simd` portable thử nghiệm | 1.27 | thêm arm64 Neon + wasm 128-bit |
+| `goroutineleak` profile GA | 1.27 | 1.26 mới là experiment; GOEXPERIMENT `goroutineleakprofile` đã bị xoá ở 1.27 |
+| ML-DSA (MLDSA44/65/87) trong TLS 1.3 | 1.27 | post-quantum signature |
+
+## Con số hiệu năng được phép dùng
+
+- Cấp phát nhỏ (**< 80 byte**) rẻ hơn **tới 30%** nhờ size-specialized malloc; cải thiện
+  tổng thể dự kiến **~1%** với chương trình cấp phát nhiều; binary **to thêm ~60 KB**.
+  Tắt bằng `GOEXPERIMENT=nosizespecializedmalloc` (opt-out dự kiến gỡ ở 1.28). Nguồn: `go1.27-notes.txt`.
+- PGO: **~2–14%**, nhưng câu đó ghi "as of Go 1.22" trong `pgo.txt` — **số của 1.22, không phải 1.27**.
+- `encoding/json` v1 trên lõi v2: marshal tương đương, **unmarshal nhanh hơn đáng kể**;
+  chữ trong thông báo lỗi **có thể khác**; tắt bằng `GOEXPERIMENT=nojsonv2` (sẽ bị gỡ sau). Nguồn: `go1.27-notes.txt`.
+- v2 mặc định chặt hơn v1: **từ chối UTF-8 không hợp lệ** trong chuỗi JSON, **từ chối key trùng** trong object.
+- `gofmt` 1.27 có thể đổi nhẹ khoảng trắng so với bản cũ.
+
+## Phiên bản công cụ (GitHub API, 30/12/2026)
+
+| Tool | Bản mới | Ghi chú |
+| --- | --- | --- |
+| golangci-lint | **v2.16.0** (published 2026-12-09) | repo ~19,6k sao |
+| Wails | **v3.2.0** (published 2026-12-23) | repo ~37,5k sao |
+| samber/cc-skills-golang | push 2026-12-01, 4.222 sao | 47 skill |
+
+> **Lưu ý khi tra Wails:** chuỗi "v3.3.1" trong blog Wails là **version của linter `exhaustruct`**
+> ở mục changelog, không phải version Wails. Bản Wails mới nhất kiểm chứng qua GitHub API:
+> **v3.2.0**, `published_at` 2026-12-23T20:25Z (= 24/12 giờ VN — PDF ghi đúng ngày).
+> "Wails v3.0.0 ra 26/10/2026" và "FluidUI đang thử nghiệm": **chưa kiểm chứng**.
+
+## Đánh giá độ chính xác của PDF gốc (`docs/nguon-goc/`)
+
+Đa số PDF **đúng**. Đã đối chiếu từng claim: Go 1.27.5 (08/12/2026) + bản chất vá bảo mật;
+bảng tính năng 1.24/1.25/1.26/1.27 — trong đó `wg.Go()` nằm đúng ở **1.25**,
+`errors.AsType`/`new(expr)`/Green Tea/`go fix` nằm đúng ở **1.26**; `golangci-lint` v2.16.0;
+số liệu malloc < 80B (~30% / ~1% / +60KB); PGO 2–14% kèm ghi chú "tính đến Go 1.22";
+`samber/cc-skills-golang` ~4,2k sao; các đường dẫn `go install` (air, gotestsum, gofumpt,
+staticcheck, govulncheck, sqlc, goose, goreleaser) đều là module path thật — đã xác nhận lại bằng
+`go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0` (exit 0, binary chạy được)
+và `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0` (exit 0, `wails3 version` → v3.2.0).
+
+**Những điểm nên bổ sung/chỉnh nhẹ cho PDF:**
+
+1. Danh sách gói được vá ở 1.27.5 thiếu `mime/multipart` và `encoding/json/v2`.
+2. "Cấp phát nhỏ rẻ hơn tới 30%" phải ghi rõ: chỉ cấp phát **< 80 byte**, và tổng thể ~1%.
+3. `goroutineleak`: 1.26 mới là **experiment**, 1.27 mới **GA** (GOEXPERIMENT bị xoá ở 1.27).
+4. `actions/checkout@v5` / `actions/setup-go@v6`: **cũ**. Bản mới nhất kiểm chứng 30/12/2026:
+   `checkout@v7.0.1`, `setup-go@v7.1.0`, `golangci-lint-action@v10.0.0` — xem mục GitHub Actions bên dưới.
+5. Wails v3.2.0 ngày 24/12 (giờ VN): **đúng** (`published_at` 23/12 UTC).
+
+**Cảnh báo cho người soạn tài liệu sau (không phải lỗi PDF):**
+- Chuỗi "v3.3.1" trên trang blog Wails là version của linter `exhaustruct` trong mục changelog,
+  **không phải** Wails. Xác nhận bằng `go list -m -versions github.com/wailsapp/wails/v3`: bản ổn định
+  mới nhất là v3.2.0, sau đó chỉ có `v3.3.0-nightly.*`.
+- `wails3 version --sysinfo` **không tồn tại** ở v3.2.0 (đã chạy, báo flag không hợp lệ). Dùng
+  `wails3 version` hoặc `wails3 doctor`.
+- Chưa kiểm chứng được: ngày ra Wails v3.0.0 (PDF ghi 26/10/2026), trạng thái FluidUI.
+
+## 47 skill của samber/cc-skills-golang (đọc từ contents/skills + README)
+
+```
+golang-benchmark  golang-cli  golang-code-style  golang-concurrency  golang-context
+golang-continuous-integration  golang-data-structures  golang-database
+golang-dependency-injection  golang-dependency-management  golang-design-patterns
+golang-documentation  golang-error-handling  golang-google-wire  golang-gopls
+golang-graphql  golang-grpc  golang-how-to  golang-lint  golang-modernize  golang-naming
+golang-observability  golang-performance  golang-pkg-go-dev  golang-popular-libraries
+golang-project-layout  golang-refactoring  golang-safety  golang-samber-do
+golang-samber-hot  golang-samber-lo  golang-samber-mo  golang-samber-oops  golang-samber-ro
+golang-samber-slog  golang-security  golang-spf13-cobra  golang-spf13-viper
+golang-stay-updated  golang-stretchr-testify  golang-structs-interfaces  golang-swagger
+golang-temporal  golang-testing  golang-troubleshooting  golang-uber-dig  golang-uber-fx
+```
+
+Câu lệnh cài **nguyên văn từ README** (đừng bịa thêm):
+
+```bash
+npx skills add https://github.com/samber/cc-skills-golang --all
+npx skills add https://github.com/samber/cc-skills-golang --skill golang-performance
+# Claude Code
+/plugin marketplace add samber/cc
+/plugin install cc-skills-golang@samber
+# Gemini CLI
+gemini extensions install https://github.com/samber/cc-skills-golang
+# Cursor / Copilot / OpenCode: git clone vào ~/.cursor/skills, ~/.copilot/skills, ~/.agents/skills
+```
+
+## Repo skill / AI khác (đã xác nhận 200 OK trên github.com)
+
+| Repo | Sao | Ghi chú |
+| --- | --- | --- |
+| `samber/cc-skills-golang` | 4.222 | bộ Go đầy đủ nhất, còn hoạt động |
+| `HoangNguyen0403/agent-skills-standard` | 605 | chuẩn Agent Skills theo ngôn ngữ/framework |
+| `cxuu/golang-skills` | 209 | distilled from Google/Uber/Community style guides |
+| `existential-birds/beagle` | 93 | framework-aware skills: review, doc, test-plan |
+| `AlexsanderHamir/prof` | 63 | CLI profiling Go: CPU/mem, so benchmark, bắt regression |
+| `lucas-varjao/golang-skills` | chưa lấy được | tồn tại thật (200 OK) |
+| `eduardo-sl/go-agent-skills` | chưa lấy được | tồn tại thật (200 OK) |
+| `golang-standards/project-layout` | — | layout `cmd/internal/pkg/api/docs`… **không phải chuẩn chính thức của Go team**, chỉ là thoả thuận cộng đồng |
+
+## GitHub Actions (kiểm chứng qua `releases/latest`, 30/12/2026)
+
+| Action | Bản mới nhất | Published |
+| --- | --- | --- |
+| `actions/checkout` | **v7.0.1** | 2026-07-20 |
+| `actions/setup-go` | **v7.1.0** | 2026-11-17 |
+| `golangci/golangci-lint-action` | **v10.0.0** | 2026-12-19 |
+
+→ PDF gốc dùng `actions/checkout@v5` / `actions/setup-go@v6`: **cũ**, không sai nhưng không phải bản mới.
+`.github/workflows/ci.yml` của repo này dùng bản mới nhất ở trên.
+
+## govulncheck trên template (kết quả thật, 30/12/2026)
+
+`go run golang.org/x/vuln/cmd/govulncheck@latest ./...` trong `template/`, toolchain **go1.26.4**:
+
+```text
+Your code is affected by 16 vulnerabilities from the Go standard library.
+This scan also found 10 vulnerabilities in packages you import and 4
+vulnerabilities in modules you require, but your code doesn't appear to call
+these vulnerabilities.
+exit status 3
+```
+
+V dụ trace nó đưa ra (đây là giá trị thật của tool — nó chỉ đúng hàm bạn gọi):
+
+```text
+cmd/api/main.go:45  api.run calls http.Server.ListenAndServe -> tls.Conn.HandshakeContext
+Found in: crypto/tls@go1.26.4   Fixed in: crypto/tls@go1.26.5
+```
+
+Kết luận rút ra cho tài liệu: **go1.26.4 đã lỗi thời so với go1.26.12 / go1.27.5** —template để
+`go 1.26` trong go.mod là mức ngôn ngữ, còn toolchain nên nâng. Trước đây mục README từng ghi
+"govulncheck chưa chạy trên máy này" → giờ đã chạy, và nó **fail** (exit 3) vì toolchain cũ,
+không phải vì template có dependency nguy hiểm.
+
+## gopls MCP
+
+Gopls có built-in MCP server **thử nghiệm**, hai chế độ *attached* (nối vào session `gopls`
+đang chạy) và *detached*. Nguồn: `gopls-mcp.txt`.
+
+Máy này đã có sẵn trong `%USERPROFILE%\go\bin`: `gopls.exe`, `sqlc.exe`, `dlv.exe`.
+**Chưa cài:** golangci-lint, govulncheck, air, goose, staticcheck, gofumpt.
+
+## Luật mà `checks/namingcheck` thực thi bằng code
+
+- package khớp `^[a-z][a-z0-9]*$`; tên package nên trùng tên thư mục cha.
+- Cấm tên package: `utils`, `common`, `helpers`, `misc`, `shared`, `base`, `util`, `model`.
+- Một thư mục một package (ngoại lệ `foo_test`).
+- Tên file Go chữ thường + gạch dưới; file test kết thúc `_test.go`.
+- Symbol export phải có doc comment **bắt đầu bằng chính tên** (miễn file `_test.go`).
+- Bỏ qua: `.git`, `node_modules`, `testdata`, `.pb.go`, path chứa `go_generated`.
