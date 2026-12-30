@@ -38,6 +38,27 @@ func (f *fakeStore) Save(_ context.Context, u User) error {
 	return nil
 }
 
+// List triển khai tối giản đủ để test guard của Service.List; không cần thứ tự
+// vì các test ở đây chỉ kiểm tra số lượng và lỗi.
+func (f *fakeStore) List(_ context.Context, limit, offset int32) ([]User, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	all := make([]User, 0, len(f.saved))
+	for _, u := range f.saved {
+		all = append(all, u)
+	}
+	start := int(offset)
+	if start > len(all) {
+		return []User{}, nil
+	}
+	end := start + int(limit)
+	if end > len(all) {
+		end = len(all)
+	}
+	return all[start:end], nil
+}
+
 // Test table-driven: một slice case, mỗi case một t.Run. Đây là dạng mặc định cho Go.
 func TestServiceCreate(t *testing.T) {
 	t.Parallel()

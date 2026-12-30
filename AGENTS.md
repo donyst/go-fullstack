@@ -19,10 +19,11 @@ Không kiểm chứng được → ghi `(chưa kiểm chứng)` hoặc bỏ. C�
 ## Cấu trúc
 
 ```text
-docs/       cẩm nang theo chủ đề (00..08) + nguon-goc/ (PDF/md gốc) + sources/ (nguồn đã tải)
+docs/       cẩm nang theo chủ đề (00..10) + nguon-goc/ (PDF/md gốc) + sources/ (nguồn đã tải)
 rules/      luật dán vào AGENTS.md của dự án Go khác
 skills/     Agent Skills chuẩn SKILL.md cho AI
-template/   module Go mẫu chạy được (cmd/api + internal/{core,store,httpapi})
+template/   module Go mẫu chạy được: cmd/api + internal/{core,store,httpapi}
+            gồm sqlc + pgx + migrations (store.Postgres) và in-memory (store.Memory)
 checks/     namingcheck — luật đặt tên chạy bằng code (module Go riêng)
 scripts/    fetch-sources, new-project, check
 ```

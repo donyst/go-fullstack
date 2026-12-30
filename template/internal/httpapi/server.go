@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/example/go-fullstack-template/internal/core"
@@ -28,8 +29,27 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("POST /v1/users", s.handleCreateUser)
+	mux.HandleFunc("GET /v1/users", s.handleListUsers)
 	mux.HandleFunc("GET /v1/users/{id}", s.handleGetUser)
 	return s.withRecover(mux)
+}
+
+// userDTO là định dạng trả ra ngoài. Dùng struct thay map[string]any vì encode
+// map đi qua reflection (profil của template cho thấy reflect.unsafe_New chiếm
+// ~19% alloc_objects) và vì struct tự khai báo hợp đồng của API.
+type userDTO struct {
+	ID        string `json:"id"`
+	Email     string `json:"email"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"created_at,omitempty"`
+}
+
+func toDTO(u core.User, withTime bool) userDTO {
+	d := userDTO{ID: u.ID.String(), Email: u.Email, Name: u.Name}
+	if withTime {
+		d.CreatedAt = u.CreatedAt.UTC().Format(time.RFC3339)
+	}
+	return d
 }
 
 type createUserRequest struct {
@@ -49,6 +69,9 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, core.ErrInvalidEmail):
 		s.writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
+	case errors.Is(err, core.ErrDuplicateEmail):
+		s.writeError(w, http.StatusConflict, err.Error())
+		return
 	case err != nil:
 		s.log.Error("create user", "err", err)
 		s.writeError(w, http.StatusInternalServerError, "lỗi server")
@@ -57,12 +80,55 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(http.StatusCreated)
 	// Encoder tự stream, không marshal ra []byte trước.
-	_ = json.NewEncoder(w).Encode(map[string]any{
-		"id":         u.ID.String(),
-		"email":      u.Email,
-		"name":       u.Name,
-		"created_at": u.CreatedAt.UTC().Format(time.RFC3339),
-	})
+	_ = json.NewEncoder(w).Encode(toDTO(u, true))
+}
+
+// handleListUsers là call site thật duy nhất của core.Service.List và
+// sqlcgen.ListUsers. Không có nó thì List trong interface Store là code chết.
+func (s *Server) handleListUsers(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	limit, err := parseInt32(q.Get("limit"), 50)
+	if err != nil {
+		s.writeError(w, http.StatusBadRequest, "limit phải là số nguyên")
+		return
+	}
+	offset, err := parseInt32(q.Get("offset"), 0)
+	if err != nil {
+		s.writeError(w, http.StatusBadRequest, "offset phải là số nguyên")
+		return
+	}
+
+	users, err := s.svc.List(r.Context(), limit, offset)
+	switch {
+	case errors.Is(err, core.ErrInvalidPaging):
+		s.writeError(w, http.StatusBadRequest, "limit phải trong 1..200, offset >= 0")
+		return
+	case err != nil:
+		s.log.Error("list users", "err", err)
+		s.writeError(w, http.StatusInternalServerError, "lỗi server")
+		return
+	}
+
+	out := make([]userDTO, 0, len(users))
+	for _, u := range users {
+		out = append(out, toDTO(u, true))
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(struct {
+		Users []userDTO `json:"users"`
+		Count int       `json:"count"`
+	}{Users: out, Count: len(out)})
+}
+
+func parseInt32(raw string, def int32) (int32, error) {
+	if raw == "" {
+		return def, nil
+	}
+	n, err := strconv.ParseInt(raw, 10, 32)
+	if err != nil {
+		return 0, err
+	}
+	return int32(n), nil
 }
 
 func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request) {
@@ -77,7 +143,7 @@ func (s *Server) handleGetUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	_ = json.NewEncoder(w).Encode(map[string]any{"id": u.ID.String(), "email": u.Email, "name": u.Name})
+	_ = json.NewEncoder(w).Encode(toDTO(u, false))
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {

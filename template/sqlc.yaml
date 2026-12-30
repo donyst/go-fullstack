@@ -1,0 +1,35 @@
+# sqlc.yaml — cau hinh sinh code Go tu SQL.
+# Docs: https://docs.sqlc.dev/en/v1.31.1/reference/config.html
+version: "2"
+sql:
+  - engine: "postgresql"
+    # Schema de sqlc hieu cau truc bang: tro vao thu muc migration, KHONG can DB song.
+    schema:
+      - "migrations"
+    queries:
+      - "internal/store/queries"
+    gen:
+      go:
+        # Sinh ra package rieng de ranh gioi ro: sqlcgen la code may, con nguoi khong sua.
+        package: "sqlcgen"
+        out: "internal/store/sqlcgen"
+        # pgx thay database/sql: mot driver duy nhat, co kieu Postgres that.
+        sql_package: "pgx/v5"
+        emit_exact_table_names: false
+        # pool truyen vao method -> test de hon, khong bat buoc struct moi lan generate
+        emit_methods_with_db_argument: true
+        # cot NULL -> con tro, khong im lang thanh zero value
+        emit_pointers_for_null_types: true
+        emit_interface: true
+        # prepared cache gay kho khi pool restart / testcontainers
+        emit_prepared_queries: false
+        overrides:
+          # Override THEO COT, khong theo db_type.
+          # Bai hoc that: dat `db_type: "text"` -> moi cot text (email, name) cung bi ep
+          # thanh core.UserID, sinh ra `GetUserByEmail(email core.UserID)` vo nghia.
+          # Chi cot nao thuc su la moi dang duoc override bang ten cot.
+          - column: "users.id"
+            go_type:
+              import: "github.com/example/go-fullstack-template/internal/core"
+              type: "UserID"
+            nullable: false

@@ -42,7 +42,8 @@ Repo này không để đọc từ đầu đến cuối. Chọn theo việc bạ
 
 ## Việc còn thiếu
 
-- Template chưa có ví dụ `sqlc` + Postgres thật (đang dùng in-memory store).
+- Template đã có `sqlc` + pgx + migration (`internal/store/postgres.go`), nhưng **chưa có integration
+  test chạy Postgres thật** — cần Docker, máy soạn không có nên chưa viết.
 - API Go của `pkg/application` (Wails) chưa kiểm chứng — cần chạy `wails3 init` để lấy scaffold thật;
   xem [`07-cong-cu/wails-desktop.md`](07-cong-cu/wails-desktop.md).
 - Đã chạy `govulncheck`: 16 CVE stdlib trên go1.26.4 → **0** sau khi thêm `toolchain go1.27.5`.

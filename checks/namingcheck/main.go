@@ -35,6 +35,9 @@ var (
 	reTestFile = regexp.MustCompile(`_test\.go$`)
 	// Internal test package (xử lý nội bộ) nên dùng pkg_test để ép qua API public.
 	reExternalTestPkg = regexp.MustCompile(`_test$`)
+	// reGeneratedMarker theo đặc tả chính thức của Go (go.dev/s/generatedcode):
+	// dòng ngay trước khai báo package, khớp `^// Code generated .* DO NOT EDIT\.$`.
+	reGeneratedMarker = regexp.MustCompile(`^// Code generated [^\n]* DO NOT EDIT\.$`)
 )
 
 type violation struct {
@@ -109,6 +112,12 @@ func checkFile(root, path string) []violation {
 	if perr != nil {
 		return []violation{{File: rel, Line: 1, Rule: "parse", Msg: perr.Error()}}
 	}
+	// File sinh tự động được MIỄN toàn bộ kiểm tra. Bắt sửa sqlcgen/*.go là vô nghĩa:
+	// lần `sqlc generate` sau sẽ ghi đè, và nó vi phạm chính điều "không sửa file
+	// sinh tự động" mà repo này đặt ra cho người và AI.
+	if isGenerated(f) {
+		return nil
+	}
 	pkg := f.Name.Name
 	dir := filepath.ToSlash(filepath.Dir(rel))
 
@@ -180,6 +189,35 @@ func checkFile(root, path string) []violation {
 		}
 	}
 	return out
+}
+
+// isGenerated báo file mang dấu "Code generated ... DO NOT EDIT." của Go
+// (đặc tả go.dev/s/generatedcode).
+//
+// Hai cái bẫy đã gặp thật khi viết hàm này:
+//  1. Phải đọc c.Text (comment nguyên văn còn dấu //). CommentGroup.Text() đã
+//     strip "//" nên regex "^// Code generated" không bao giờ khớp.
+//  2. sqlc để marker ở ĐẦU file, có DÒNG TRỐNG trước `package`, nên nó KHÔNG phải
+//     package doc (f.Doc == nil) mà nằm trong f.Comments. Chỉ quét f.Doc sẽ bỏ sót
+//     toàn bộ file do sqlc sinh.
+func isGenerated(f *ast.File) bool {
+	match := func(list []*ast.Comment) bool {
+		for _, c := range list {
+			if reGeneratedMarker.MatchString(c.Text) {
+				return true
+			}
+		}
+		return false
+	}
+	if f.Doc != nil && match(f.Doc.List) {
+		return true
+	}
+	for _, g := range f.Comments {
+		if match(g.List) {
+			return true
+		}
+	}
+	return false
 }
 
 // pickDoc ưu tiên comment dính ngay trên từng spec trong block var/const/type,

@@ -227,6 +227,80 @@ Thứ tự an toàn: **nâng toolchain trước, cài lại linter sau.**
 > Đây là đường nâng cấp an toàn nhất cho dự án đang chạy, và là cách xử lý trực tiếp kết quả
 > `govulncheck` bên dưới (16 CVE stdlib do toolchain 1.26.4, không phải do dependency).
 
+## sqlc v1.31.1 — ba cái bẫy đã gặp thật khi dựng template này
+
+Tất cả đều reproduce được, không phải suy đoán:
+
+1. **`overrides` theo `db_type` là bẫy.** Đặt `db_type: "text"` → go_type áp cho **mọi** cột
+   `text`, biến `email` và `name` thành `UserID`:
+   ```go
+   GetUserByEmail(ctx, db, email core.UserID)   // vo nghia
+   InsertUserParams{ Email core.UserID, Name core.UserID }
+   ```
+   Đúng: override theo **tên cột** — `column: "users.id"`. Kiểm chứng bằng cách đọc
+   `sqlcgen/models.go` sau khi generate.
+
+2. **sqlc dán comment đầu file vào doc của query đầu tiên**, kể cả khi đã chèn dòng trống giữa
+   comment và `-- name:`. Nghĩa là không có cách nào viết "header giải thích" ở đầu file.
+   Phải đặt ghi chú cấp file ở **cuối** file, sau query cuối cùng.
+
+3. **`emit_methods_with_db_argument: true`** sinh `func (q *Queries) X(ctx, db DBTX, ...)` —
+   pool truyền vào từng method. Nhờ vậy `store.NewPostgres(pool)` nhận `DBTX` (interface),
+   test truyền mock được mà không cần Postgres sống. Mặc định (false) sẽ gắn DB vào struct,
+   khó test hơn.
+
+`checks/namingcheck` ban đầu **bắt sửa file sinh tự động** (7 lỗi `export-doc` trên
+`sqlcgen/*.go`) — vi phạm chính điều 9 của repo. Đã sửa: miễn file khớp đặc tả
+`^// Code generated .* DO NOT EDIT\.$` (go.dev/s/generatedcode).
+
+Hai chi tiết kỹ thuật khi viết hàm đó, cả hai đều sai ở lần thử đầu:
+- `ast.CommentGroup.Text()` **đã strip dấu `//`**, nên regex `^// Code generated` không bao giờ
+  khớp. Phải đọc `Comment.Text` nguyên văn.
+- sqlc để marker ở dòng đầu, **có dòng trống trước `package`** → comment không phải package doc
+  (`f.Doc == nil`) mà nằm trong `f.Comments`. Chỉ quét `f.Doc` sẽ bỏ sót mọi file sqlc sinh.
+
+Control test đã chạy: file **có** marker → được miễn; file **không** có marker nhưng thiếu doc →
+vẫn bị bắt (`[export-doc]`). Nên đây là miễn có điều kiện, không phải miễn tràn lan.
+
+## Benchmark tự phá ở vòng lặp thứ 2 — lỗi do chính phiên soạn này tạo ra
+
+Khi thêm dedupe email vào `Memory.Save` (để khớp UNIQUE index của Postgres),
+`BenchmarkServeHTTP` cũ chuyển từ **xanh sang FAIL**:
+
+```text
+server_test.go:142: status = 409
+--- FAIL: BenchmarkServeHTTP
+```
+
+Nguyên nhân: benchmark POST cứng một email `n@x.com` mỗi vòng. Vòng 1 trả 201,
+vòng 2 trả 409 → assertion chết. Nó chỉ lộ ra khi chạy `-benchtime` mặc định; với
+`-benchtime 1x` thì **PASS**, nên trông như lỗi ngẫu nhiên của công cụ.
+
+Bài học đã viết vào template, không chỉ ở đây:
+
+1. **POST tạo bản ghi không idempotent** thì không được lặp lại cùng payload trong benchmark.
+   Trước khi tin một benchmark, hỏi: *vòng thứ 1000 có đang đo cùng việc với vòng thứ nhất không?*
+2. Benchmark nào cũng phải chạy ở benchtime mặc định, không chỉ `-benchtime 1x` để cho nhanh.
+3. Đã tách thành hai benchmark: `BenchmarkServeHTTP` (GET, idempotent) và
+   `BenchmarkServeHTTPCreate` (POST, sinh email mới mỗi vòng qua biến đếm).
+
+Lỗi thứ hai tìm ra cùng lúc: `Memory.Save` kiểm tra trùng bằng **vòng lặp quét cả map** (O(n)),
+trái với tuyên bố "hành vi giống Postgres" (Postgres dùng index, O(log n)). Hệ quả kép: benchmark
+POST N vòng thành O(n²). Đã thêm map index đảo `emails map[string]UserID` → tra cứu O(1).
+
+## Benchmark thật sau khi sửa (toolchain go1.27.5, i7-1195G7, `-count=3`)
+
+| Benchmark | ns/op | B/op | allocs/op |
+| --- | --- | --- | --- |
+| `ServiceCreate` | 581–646 | 329–404 | 1 |
+| `ServeHTTP` (GET) | 3258–3571 | 6357 | 21 |
+| `ServeHTTPCreate` (POST) | 5286–5484 | 7399–7414 | 33 |
+| `ListUsers` (50/100 bản ghi) | 34801–41946 | 24653–24657 | 67 |
+| `MemoryList` (500 bản ghi, sort+clone) | 81551–94030 | 45056–45057 | 2 |
+
+DAO ĐỘNG giữa 3 lần chạy tới ~20% (ListUsers 34.8 → 41.9 µs) — đúng lý do docs/03 bắt buộc
+`-count` cao + `benchstat` thay vì so hai lần chạy tay.
+
 ## gopls MCP
 
 Gopls có built-in MCP server **thử nghiệm**, hai chế độ *attached* (nối vào session `gopls`
@@ -249,4 +323,7 @@ Kiểm tra lại bằng `Get-Command` trên máy soạn, cuối phiên 30/12/202
 - Một thư mục một package (ngoại lệ `foo_test`).
 - Tên file Go chữ thường + gạch dưới; file test kết thúc `_test.go`.
 - Symbol export phải có doc comment **bắt đầu bằng chính tên** (miễn file `_test.go`).
-- Bỏ qua: `.git`, `node_modules`, `testdata`, `.pb.go`, path chứa `go_generated`.
+- Bỏ qua thư mục: `.git`, `node_modules`, `testdata`, thư mục bắt đầu bằng `.`.
+- Bỏ qua file: `.pb.go`, path chứa `go_generated`, và **mọi file sinh tự động** theo đặc tả
+  go.dev/s/generatedcode — dòng `^// Code generated ... DO NOT EDIT\.$`. Thêm từ 30/12/2026 sau
+  khi chính tool này bắt sửa `sqlcgen/*.go` (7 lỗi `export-doc` vô nghĩa).

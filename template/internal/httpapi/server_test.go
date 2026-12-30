@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -120,6 +121,8 @@ func TestRecoverFromPanic(t *testing.T) {
 	}
 }
 
+// BenchmarkServeHTTP đo đường ĐỌC: GET một user đã tồn tại. Đây là thao tác idempotent
+// nên lặp lại bao nhiêu vòng cũng cho cùng một kết quả — điều kiện tiền đề của benchmark.
 func BenchmarkServeHTTP(b *testing.B) {
 	h, svc := newTestServer()
 	u, err := svc.Create(context.Background(), "bench@x.com", "B")
@@ -127,7 +130,6 @@ func BenchmarkServeHTTP(b *testing.B) {
 		b.Fatal(err)
 	}
 	path := "/v1/users/" + u.ID.String()
-	body := `{"email":"n@x.com","name":"N"}`
 
 	b.ReportAllocs()
 	for b.Loop() {
@@ -136,10 +138,33 @@ func BenchmarkServeHTTP(b *testing.B) {
 		if rec.Code != http.StatusOK {
 			b.Fatalf("status = %d", rec.Code)
 		}
-		rec2 := httptest.NewRecorder()
-		h.ServeHTTP(rec2, httptest.NewRequestWithContext(b.Context(), http.MethodPost, "/v1/users", strings.NewReader(body)))
-		if rec2.Code != http.StatusCreated {
-			b.Fatalf("status = %d", rec2.Code)
+	}
+}
+
+// BenchmarkServeHTTPCreate đo đường GHI. POST không idempotent: mỗi vòng phải là email
+// khác, nếu lặp lại một email thì từ vòng 2 mọi request đều trả 409 và cái đang đo
+// là nhánh xung đột chứ không phải nhánh tạo user.
+//
+// Đây chính xác là lỗi đã xảy ra với bản trước của benchmark này: nó POST cứng
+// "n@x.com" mỗi vòng, xanh khi chạy ít vòng nhưng FAIL ở benchtime mặc định vì
+// vòng thứ hai đã trả 409. Bài học: trước khi tin một benchmark lặp lại, hỏi
+// "vòng thứ 1000 có đang đo cùng việc với vòng thứ nhất không?"
+//
+// Hệ quả phải chấp nhận: store phình theo số vòng, nên con số này bao gồm cả chi phí
+// map lớn dần — đo throughput khởi tạo, không đo latency ổn định.
+func BenchmarkServeHTTPCreate(b *testing.B) {
+	h, _ := newTestServer()
+	// Benchmark chạy từng vòng một nên biến đếm thường là đủ, không cần atomic.
+	var n uint64
+
+	b.ReportAllocs()
+	for b.Loop() {
+		n++
+		body := `{"email":"bench-` + strconv.FormatUint(n, 10) + `@x.co","name":"N"}`
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(b.Context(), http.MethodPost, "/v1/users", strings.NewReader(body)))
+		if rec.Code != http.StatusCreated {
+			b.Fatalf("status = %d, muốn 201", rec.Code)
 		}
 	}
 }
