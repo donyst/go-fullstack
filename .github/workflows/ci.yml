@@ -24,7 +24,8 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: "1.27.5"
-          cache-dependency-path: template/go.sum
+          # Không trỏ cache-dependency-path vào template/go.sum: module đó chỉ dùng stdlib nên
+          # không có go.sum (đã kiểm tra: Test-Path template/go.sum => False).
 
       - name: toolchain sanity
         run: |
@@ -34,7 +35,15 @@ jobs:
           golangci-lint --version
 
       - name: gofmt
-        run: test -z "$(gofmt -l .)" || { gofmt -l .; echo "chay: gofmt -w ."; exit 1; }
+        # Block scalar: không được để "chuoi: khac" trần trong plain scalar,
+        # colon-space sẽ làm cả workflow không parse được (GitHub fail 0s, 0 job).
+        run: |
+          bad="$(gofmt -l .)"
+          if [ -n "$bad" ]; then
+            echo "$bad"
+            echo "chay gofmt -w . roi commit lai"
+            exit 1
+          fi
 
       - name: go vet
         run: go vet ./...
@@ -54,10 +63,12 @@ jobs:
       - name: govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
+      # checks/ là module Go riêng. `go run` phải chạy TỪ trong module đó; chạy từ repo root
+      # sẽ fail "cannot find main module" (đã reproduce: exit=1).
       - name: namingcheck (luật cấu trúc của repo này)
         run: |
-          cd ..
-          go run ./checks/namingcheck ./template
+          cd ../checks
+          go run ./namingcheck ../template
 
   bench:
     name: benchmark trước/sau
