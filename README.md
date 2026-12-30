@@ -109,22 +109,23 @@ Hướng dẫn cài theo từng agent và cách đo hiệu quả:
 | Đã chạy trên máy soạn | Chưa chạy — đừng tin nếu tôi nói nó ổn |
 | --- | --- |
 | `gofmt` · `go vet` · `go build` · `go test` · `golangci-lint` (`0 issues`) · `namingcheck` (OK) | integration test Postgres (máy không có Docker) |
-| coverage: `core` 90.5% · `httpapi` 75.0% | `wails3 build` / `wails3 mcp` (mới xem `--help`) |
-| `govulncheck` 4 lần chạy: 16 CVE → 0 (toolchain) → 2 CVE (pgx kéo `x/text`) → 0 (nâng v0.45.0) | so sánh A/B "có skill" vs "không skill" |
-| `go test -race` (CI Linux) · benchmark `-count=3` | |
-| `sqlc generate` · `wails3 init` ra scaffold thật | |
+| coverage: `core` 79.3% · `httpapi` 79.7% · `store` 56.6% · A/B mù đã chạy (docs/08 §6) | `wails3 build` / `wails3 mcp` (mới xem `--help`) |
+| `govulncheck` 4 lần chạy: 16 CVE → 0 (toolchain) → 2 CVE (pgx kéo `x/text`) → 0 (nâng v0.45.0) | điều kiện C của phép A/B (chỉ lint, không skill) — lỗ hổng lớn nhất |
+| `go test -race` (CI Linux) · benchmark `-count=6` | |
+| `sqlc generate` · `wails3 init` ra scaffold thật · `new-project.ps1` chạy hết cổng | |
 
-Benchmark đo trên toolchain go1.27.5, i7-1195G7:
+Benchmark đo trên toolchain go1.27.5, i7-1195G7, `-count=6`, máy nghỉ:
 
 ```text
-ServiceCreate        581-646 ns/op      1 alloc/op
-ServeHTTP (GET)    3258-3571 ns/op     21 allocs/op
-ServeHTTPCreate    5286-5484 ns/op     33 allocs/op
-ListUsers (50)    34801-41946 ns/op    67 allocs/op
+ServiceCreate        708-794 ns/op          1 alloc/op
+ServeHTTP (GET)     5648-7190 ns/op        21 allocs/op
+ServeHTTPCreate     7290-7880 ns/op        33 allocs/op
+ListUsers (50)     45679-47739 ns/op       67 allocs/op
 ```
 
-Dao động giữa 3 lần chạy tới ~20% — chính là lý do docs/03 bắt buộc `-count` cao cộng `benchstat`
-thay vì so hai lần chạy tay.
+Dao động trong một phiên ~15%, và **giữa hai phiên** tới 1.8× với cùng một code — chính là lý do
+docs/03 bắt buộc `-count` cao cộng `benchstat` thay vì so hai lần chạy tay. Cột đáng tin nhất là
+`allocs/op`: nó mới bắt được một `strings.Split` thừa trong validator email.
 
 Số liệu **kiểm chứng ngày 30/12/2026**. Version đổi liên tục; xem [CONTRIBUTING.md](CONTRIBUTING.md)
 về cách cập nhật `docs/sources/` và xác minh lại.

@@ -134,15 +134,82 @@ go test -race ./...
 `namingcheck` bắt đúng các lỗi AI hay đẻ: package `utils`, tên package không khớp thư mục,
 symbol export không doc, một thư mục hai package. Nó exit code 1 → CI đỏ → không cần ai nhớ.
 
-## 6. Đo xem agent có khá hơn thật không
+## 6. Đo xem agent có khá hơn thật không — phép thử A/B đã chạy
 
-Không có số thì chỉ là cảm giác. Cách rẻ nhất:
+Không có số thì chỉ là cảm giác. Đã chạy một phép thử trên repo này, và kết quả **không** ủng hộ câu
+quảng cáo "cắm skill vào là code giỏi hẳn lên". Nói thẳng ra thì tốt hơn.
 
-1. Chọn 5 task thật (thêm endpoint, sửa bug, refactor package).
-2. Chạy cùng một model: lần 1 không skill/luật, lần 2 có.
-3. Ghi: số vòng sửa để CI xanh, số vi phạm lint, số lỗi logic bị reviewer bắt.
+### Cách làm
 
-Nếu lần 2 không tốt hơn rõ rệt, problem nằm ở luật bạn viết (mơ hồ, mâu thuẫn), không phải ở agent.
+Cùng một model, cùng một task (module `newsletter`: validate email, gửi HTTP fan-out đồng thời,
+client dùng lâu dài, có test + benchmark), hai điều kiện:
+
+- **A** — viết từ kiến thức chung, bị cấm đọc repo này.
+- **B** — đọc `rules/go-rules.md` + 5 skill trước khi viết.
+
+Đo bằng đúng cổng của repo (cùng `.golangci.yml`), trên cùng một máy.
+
+| Chỉ số | A (không luật) | B (có luật + skill) |
+| --- | --- | --- |
+| `gofmt -l .` | rỗng | rỗng |
+| `go vet ./...` | exit 0 | exit 0 |
+| `go test ./...` | ok | ok |
+| `golangci-lint run` | **7 issues** | **0 issues** |
+| `namingcheck` | OK | OK |
+| dependency thêm vào go.mod | 0 (stdlib-only) | 0 (stdlib-only) |
+| Dòng Go / số file | 1.449 / 5 | 1.306 / 4 |
+| Hàm Test/Benchmark/Fuzz | 26 | 28 |
+
+7 lỗi của A, nguyên văn từ output: 2 `gofumpt` (định dạng), 3 `intrange`
+(`for i := 0; i < n` → `for i := range n`), 2 `staticcheck` QF1001 (De Morgan).
+**Không có lỗi logic nào.**
+
+### Ba kết luận, xếp theo mức dễ chịu tăng dần
+
+1. **Cả 7 lỗi do `.golangci.yml` bắt, không phải do skill.** Thứ đó bất kỳ CI Go tử tế nào cũng có.
+   Nói "skill làm code sạch hơn 7 lỗi" là ăn công của lint — lint làm việc đó mà chẳng cần AI đọc gì.
+2. **Baseline cao hơn nhiều so với cách người ta hay kể về AI code Go.** A không đẻ package `utils`,
+   không interface một-implementation, không `http.DefaultClient` thiếu timeout, không spawn goroutine
+   vô hạn, tự chọn stdlib thay vì thêm module, tự viết fuzz target và barrier thay `time.Sleep`, và tự
+   báo 4 bug mà test bắt được. Luật ở đây chủ yếu **chặn lối đi tắt**, không tạo thiết kế tốt từ số không.
+3. **Chỗ luật thật sự đổi quyết định** (B tự liệt kê, kèm lý do kiểm chứng được):
+   - **Bỏ `errgroup`**, dùng worker pool stdlib — vì luật ghi "thêm dependency phải xin trước" mà task
+     này không có quyền xin. Luật đã chặn một dependency không cần thiết.
+   - **Không dùng `mail.ParseAddress` trần** — skill bắt validate ở biên; đã đo thật là nó nhận
+     **7/11** input rác (`a@b`, `a@[127.0.0.1]`, `a@-b.com`, `root@localhost`, `"a b"@c.com`,
+     `a@b.c0m`, `Tris <tris@example.com>`) → phải tự viết validator ~60 dòng.
+   - **Hai luật đâm nhau trên một dòng code**: unwrap `%w` (giữ chuỗi lỗi gốc) vs cấm log PII (email nằm
+     trong chuỗi lỗi gốc). B chọn sentinel + in độ dài thay email, và viết test asserts cả error lẫn log
+     không chứa email. Đây là tín hiệu đáng giá nhất của phép thử: **luật cần phần precedence, không
+     phải cứ thêm nhiều luật là tốt hơn.**
+   - `errors.AsType[*T]` (1.26+), `wg.Go` (1.25+), `b.Loop()`, `min()` — đến từ skill, nhưng cũng là
+     thứ lint nhắc.
+
+### Hạn chế — đọc trước khi trích dẫn mấy con số trên
+
+- **n = 1 mỗi bên.** Một model, một task, một lần chạy. 7 vs 0 **không** nghĩa là "skill giảm 100% lỗi".
+- **Thiếu điều kiện C = chỉ có lint, không skill.** Đây là lỗ hổng lớn nhất: nếu C ≈ B thì skill đang
+  trùng với lint và không thêm gì.
+- **Người soạn đã làm bẩn phép đo.** Khi chẩn đoán, tôi xoá một byte NUL trong `subscriber_test.go` của B
+  — byte đó là seed fuzz control-char có chủ ý (Go source không cho phép NUL thô nên file từng không
+  compile được); xoá đi biến seed `"\x00"` thành `""`. Số liệu B ở trên là **sau** khi sửa. Tôi cũng copy
+  `.golangci.yml` vào B giữa chừng (có chủ ý để hai bên cùng bị đo bằng một cổng, nhưng vẫn là can thiệp).
+  Không có cách nào loại trừ việc B được hưởng lợi từ lúc tôi đọc code B để chẩn đoán.
+
+### Cách đo cho đáng tin hơn
+
+1. ≥5 task, mỗi điều kiện ≥3 lần chạy, báo median + khoảng dao động — đừng báo một con số.
+2. Thêm **C = lint config, không skill** để tách tác dụng của hai thứ.
+3. Đo cái lint **không** bắt được: số vòng hội thoại để CI xanh, lỗi logic reviewer tìm ra, dependency
+   thừa, vi phạm kiến trúc không tool nào báo.
+4. Ghi rõ model + version tại thời điểm đo; model đổi thì số cũ vô nghĩa.
+5. Áp đúng tinh thần docs/03: `-count` cao và so phân phối, không so hai lần chạy tay.
+
+### Bài học cho repo này
+
+Đừng bán bộ luật này như "AI viết Go giỏi hơn". Bán nó như thứ nó thật sự là: **một cổng máy chạy được
+khiến code xấu không lọt qua nổi, kèm lý do cho từng quy tắc.** A chứng minh model vốn viết Go không tệ;
+giá trị nằm ở chỗ người review không phải ngồi bắt từng `for i := 0; i < n` nữa.
 
 ## Nguồn đã đối chiếu
 

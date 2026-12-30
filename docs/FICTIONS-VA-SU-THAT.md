@@ -276,6 +276,7 @@ Thứ tự an toàn: **nâng toolchain trước, cài lại linter sau.**
 | `toolchain go1.27.5` trong go.mod (go directive vẫn 1.26) | `go version` → **go1.27.5**, auto-download qua `GOTOOLCHAIN=auto` | xem hộp dưới |
 | `go doc crypto/argon2` | `cannot find package` | **argon2 không có trong stdlib** → dùng `golang.org/x/crypto/argon2` |
 | `go test -race` trên Windows máy này | chạy được (có gcc từ WinGet `BrechtSanders.WinLibs.POSIX.UCRT`) | không phải mọi máy Windows đều thế — CI cần kiểm tra |
+| `mail.ParseAddress` trên 11 input rác (chạy thật, scratch `vcheck2`) | **nhận 7/11**: `a@b`, `a@[127.0.0.1]`, `a@-b.com`, `root@localhost`, `"a b"@c.com` (→ `Address = "a b@c.com"`), `a@b.c0m`, `Tris <tris@example.com>`; từ chối `a@b..com`, `a b@c.com`, `.lead@…`, `trail.@…` | `net/mail` **không phải** bộ validate email — nó parse cú pháp header. Validator trong `internal/core` từ chối **11/11**; hành vi đó bị khoá bằng bảng test trong `user_test.go` |
 
 > [!IMPORTANT]
 > **Tách language version khỏi toolchain.** `go.mod` để `go 1.26` + `toolchain go1.27.5` cho phép
@@ -345,18 +346,32 @@ Lỗi thứ hai tìm ra cùng lúc: `Memory.Save` kiểm tra trùng bằng **vò
 trái với tuyên bố "hành vi giống Postgres" (Postgres dùng index, O(log n)). Hệ quả kép: benchmark
 POST N vòng thành O(n²). Đã thêm map index đảo `emails map[string]UserID` → tra cứu O(1).
 
-## Benchmark thật sau khi sửa (toolchain go1.27.5, i7-1195G7, `-count=3`)
+## Benchmark thật sau khi sửa (toolchain go1.27.5, i7-1195G7, `-count=6`, máy nghỉ)
+
+Lệnh tái sản xuất: `go test -run '^$' -bench . -benchmem -count=6 ./...` trong `template/`.
 
 | Benchmark | ns/op | B/op | allocs/op |
 | --- | --- | --- | --- |
-| `ServiceCreate` | 581–646 | 329–404 | 1 |
-| `ServeHTTP` (GET) | 3258–3571 | 6357 | 21 |
-| `ServeHTTPCreate` (POST) | 5286–5484 | 7399–7414 | 33 |
-| `ListUsers` (50/100 bản ghi) | 34801–41946 | 24653–24657 | 67 |
-| `MemoryList` (500 bản ghi, sort+clone) | 81551–94030 | 45056–45057 | 2 |
+| `ServiceCreate` | 708–794 | 294–326 | **1** |
+| `ServeHTTP` (GET) | 5648–7190 | 6357 | 21 |
+| `ServeHTTPCreate` (POST) | 7290–7880 | 7478–7552 | 33 |
+| `ListUsers` (50/100 bản ghi) | 45679–47739 | 24649–24663 | 67 |
+| `MemoryList` (500 bản ghi, sort+clone) | 95901–102987 | 45056–45057 | 2 |
 
-DAO ĐỘNG giữa 3 lần chạy tới ~20% (ListUsers 34.8 → 41.9 µs) — đúng lý do docs/03 bắt buộc
-`-count` cao + `benchstat` thay vì so hai lần chạy tay.
+> [!IMPORTANT]
+> **Cột ổn định là `allocs/op`, không phải `ns/op`.** Lần đo trước (cùng code gốc, `-count=3`)
+> cho `ServiceCreate` 581–646 ns/op và `ServeHTTP` 3258–3571 — **cùng một code**, chỉ khác phiên
+> làm việc. ns/op giữa hai phiên lệch 1.4–1.8×. Đây chính là lý do docs/03 bắt buộc `-count` cao
+> + `benchstat` và cấm kết luận từ hai lần chạy tay.
+
+### Ca thực: allocs/op bắt được thứ ns/op giấu
+
+Khi viết lại validator email, tôi đổi vòng kiểm domain sang `strings.Split(domain, ".")`.
+`BenchmarkServiceCreate` lập tức nhảy **1 → 2 allocs/op** (351–386 B/op) — nhìn rõ ở lần chạy
+đang bị phiên khác dùng CPU song song, nơi ns/op đã loạn và không ai kết luận được gì.
+Đổi sang quét domain từng byte (không cấp phát) → về lại **1 alloc**, và số liệu bảng trên
+là sau khi đổi. Bài học: so `allocs/op` trước, `ns/op` sau; allocation là tính tất định của code,
+còn ns/op là tính chất của cái laptop lúc đó.
 
 ## gopls MCP
 

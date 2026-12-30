@@ -113,12 +113,17 @@ Ba quy tắc rút ra:
    HTTP" — nó là một GET **cộng** một POST, gộp trong cùng vòng lặp. Muốn tách chi phí từng endpoint
    thì phải tách benchmark.
 
-Số mới trên toolchain go1.27.5 (`-count=3`, i7-1195G7), sau khi tách:
+Số mới trên toolchain go1.27.5, **máy nghỉ**, sau khi tách benchmark:
 
 ```text
-BenchmarkServeHTTP-8         387765    3258 ns/op   6357 B/op   21 allocs/op   (GET)
-BenchmarkServeHTTPCreate-8   187081    5484 ns/op   7414 B/op   33 allocs/op   (POST)
+BenchmarkServeHTTP-8         157869-277672   5648-7190 ns/op   6357 B/op   21 allocs/op   (GET)
+BenchmarkServeHTTPCreate-8   137397-160092   7290-7880 ns/op   7478-7552 B/op   33 allocs/op   (POST)
 ```
+
+> [!WARNING]
+> Lần đo trước (cùng code, `-count=3`) ra 3258 và 5484 ns/op — **lệch tới 1.8× mà code không đổi**.
+> Bảng nào trong repo cũng chỉ đáng tin ở **điều kiện đo** của nó. Muốn so hai phiên bản: chạy
+> `-count=6` liên tiếp trong một phiên, rồi `benchstat`, không so số lấy từ hai phiên khác nhau.
 
 ### Vì sao "chạy tay hai lần rồi so" luôn sai
 

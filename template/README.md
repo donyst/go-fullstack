@@ -121,8 +121,12 @@ go test ./...                    # pass
 go run ../checks/namingcheck .   # namingcheck: OK
 ```
 
-Đo trên máy soạn (toolchain go1.27.5, windows/amd64): cả 5 lệnh xanh; coverage `core` 90.5% ·
-`httpapi` 75.0%; `store` pass.
+Đo trên máy soạn (toolchain go1.27.5, windows/amd64): cả 5 lệnh xanh; coverage `core` 79.3% ·
+`httpapi` 79.7% · `store` 56.6%.
+
+> Coverage `core` **giảm** so với bản trước (90.5%) vì validator email mới thêm ~60 dòng, và
+> `go test -cover ./internal/core` chỉ tính test **trong** package đó — `Service.List`/`MaxPage`
+> hiện 0% ở đây dù có test qua `httpapi`. Đó là giới hạn thật của con số, không phải bug.
 
 ## Cái template này KHÔNG có (cố ý)
 
@@ -131,7 +135,11 @@ go run ../checks/namingcheck .   # namingcheck: OK
 - Không package `utils`/`common`/`helpers`. Không interface nào chỉ để "sau này cần".
 - Không ORM. SQL thật, struct có kiểu, không N+1 ẩn.
 - Chưa có middleware request-id (mới có recover), chưa có integration test với DB thật.
-- Validation email ở mức tối thiểu để demo giữ nhỏ; cần đúng RFC 5322 thì dùng `net/mail`.
+- Validation email chặn đúng các hình dạng rác đã đo (khoảng trắng, display name, IP literal,
+  label bắt đầu bằng `-`, TLD có số/một ký tự). Nó **không** phải bộ tuân thủ RFC 5322 và cố ý
+  không dùng `net/mail`: đo thật trên go1.27.5, `mail.ParseAddress` nhận **7/11** input rác
+  (bảng trong `internal/core/user_test.go`). `net/mail` parse cú pháp header, không trả lời câu
+  "gửi tới đây được không".
 
 ## Việc nên làm tiếp khi biến nó thành dự án thật
 

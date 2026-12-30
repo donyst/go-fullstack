@@ -36,3 +36,6 @@ build/
 *.db
 *.sqlite
 /data/
+
+# scratch tạm khi kiểm chứng script (không commit)
+/.scratch/

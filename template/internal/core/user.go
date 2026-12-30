@@ -127,18 +127,123 @@ func (s *Service) List(ctx context.Context, limit, offset int32) ([]User, error)
 // MaxPage trả giới hạn trên của một trang, để tầng biên báo lỗi bằng lời của mình.
 func MaxPage() int32 { return maxPage }
 
+// validEmail kiểm tra HÌNH DẠNG tối thiểu của email để khoá input ở biên.
+// Nó không phải bộ tuân thủ RFC, và cố ý không dùng net/mail.
+//
+// Số liệu đo thật trên go1.27.5 (xem docs/08-ai-skills):
+//
+//	Đo trên 11 input rác: net/mail ParseAddress CHẤP NHẬN 7 — "a@b",
+//	"a@[127.0.0.1]", "a@-b.com", "root@localhost", `"a b"@c.com`, "a@b.c0m",
+//	"Tris <tris@example.com>" — và cũng nhận "a@b.c" (TLD một ký tự).
+//	Bản hàm này trả về false cho cả 11. Nó parse cú pháp header RFC 5322
+//	("đọc được một dòng From"), không trả lời "gửi tới đây được không".
+//
+//	Chính bản validEmail trước đó còn tệ hơn: nó nhận "a b@c.com" (khoảng trắng)
+//	và "Tris <tris@example.com>" (display name) — tức lưu được cả hai vào DB.
+//	Các ràng buộc label/TLD/dấu chấm dưới đây sinh ra từ đúng những ca đó.
+//
+// Đổi lại ParseAddress làm được một việc hàm này không làm: tách display name
+// ("Tris <tris@example.com>" -> Address = "tris@example.com"). Nếu nghiệp vụ của bạn
+// cần chấp nhận dạng đó thì dùng ParseAddress để lấy .Address, rồi vẫn soi lại hình dạng.
 func validEmail(s string) bool {
-	if s == "" || !strings.Contains(s, "@") {
+	if len(s) == 0 || len(s) > maxEmailLen {
 		return false
 	}
 	at := strings.LastIndex(s, "@")
-	if at == 0 || at == len(s)-1 {
+	if at <= 0 || at == len(s)-1 {
 		return false
 	}
-	domain := s[at+1:]
-	// Đủ cho template. Cần đúng RFC 5322 thì dùng net/mail:
-	//   _, err := mail.ParseAddress(s)
-	return strings.Contains(domain, ".") && !strings.HasSuffix(domain, ".")
+	local, domain := s[:at], s[at+1:]
+	if len(local) == 0 || len(local) > maxLocalLen {
+		return false
+	}
+	// Local part: ký tự an toàn, không khoảng trắng, không quote, không dấu phẩy.
+	// Dấu chấm không được đứng đầu/cuối hay lặp — đây là nguồn bug thật.
+	if strings.HasPrefix(local, ".") || strings.HasSuffix(local, ".") ||
+		strings.Contains(local, "..") {
+		return false
+	}
+	for i := range len(local) {
+		if !isLocalChar(local[i]) {
+			return false
+		}
+	}
+	// Domain: phải là hostname có dấu chấm, mỗi label hợp lệ, TLD chỉ chữ cái >= 2.
+	// Từ chối IP literal "[127.0.0.1]" và dạng có khoảng trắng.
+	// Quét tay thay vì strings.Split: đây là hàm chạy trên mọi request, và Split cấp
+	// phát một slice — đo thật đã đẩy BenchmarkServiceCreate từ 1 alloc lên 2.
+	if !strings.Contains(domain, ".") || domain[0] == '[' {
+		return false
+	}
+	return validDomain(domain)
+}
+
+// validDomain kiểm từng label của domain mà không cấp phát, đồng thời giữ
+// ràng buộc TLD: chỉ chữ cái và dài >= 2.
+func validDomain(domain string) bool {
+	for start := 0; start <= len(domain); {
+		end := strings.IndexByte(domain[start:], '.')
+		last := end < 0
+		if last {
+			end = len(domain) - start
+		}
+		lbl := domain[start : start+end]
+		if !validLabel(lbl) {
+			return false
+		}
+		if last {
+			return len(lbl) >= 2 && allAlpha(lbl)
+		}
+		start += end + 1
+	}
+	return false // không tới đây: domain kết thúc bằng '.' đã bị validLabel chặn
+}
+
+const (
+	maxEmailLen = 254 // RFC 5321: 253 ký tự cho address, cộng biên
+	maxLocalLen = 64  // RFC 5321
+)
+
+// isAlpha báo c là chữ cái ASCII. Tách ra để ba hàm dưới đây không lặp dải.
+func isAlpha(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// isDigit báo c là chữ số ASCII.
+func isDigit(c byte) bool {
+	return c >= '0' && c <= '9'
+}
+
+func isLocalChar(c byte) bool {
+	if isAlpha(c) || isDigit(c) {
+		return true
+	}
+	return strings.IndexByte("!#$%&'*+-/=?^_`{|}~.", c) >= 0
+}
+
+func validLabel(lbl string) bool {
+	if lbl == "" || len(lbl) > 63 {
+		return false
+	}
+	if lbl[0] == '-' || lbl[len(lbl)-1] == '-' {
+		return false
+	}
+	for i := range len(lbl) {
+		c := lbl[i]
+		if !isAlpha(c) && !isDigit(c) && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+func allAlpha(s string) bool {
+	for i := range len(s) {
+		if !isAlpha(s[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 // NewID sinh 16 byte ngẫu nhiên dạng hex (32 ký tự).

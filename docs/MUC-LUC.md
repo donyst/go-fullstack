@@ -44,8 +44,12 @@ Repo này không để đọc từ đầu đến cuối. Chọn theo việc bạ
 
 - Template đã có `sqlc` + pgx + migration (`internal/store/postgres.go`), nhưng **chưa có integration
   test chạy Postgres thật** — cần Docker, máy soạn không có nên chưa viết.
-- API Go của `pkg/application` (Wails) chưa kiểm chứng — cần chạy `wails3 init` để lấy scaffold thật;
-  xem [`07-cong-cu/wails-desktop.md`](07-cong-cu/wails-desktop.md).
+- Đã chạy `wails3 init` thật để thay code đoán mò bằng scaffold thật (`frontend/`, `Taskfile.yml`,
+  `application.NewService`). Còn **chưa** chạy `wails3 build`/`wails3 mcp` — chưa có bằng chứng chạy được.
+- Phép thử A/B mù (skill vs không skill) đã chạy, kết quả và **hạn chế** ở
+  [`08-ai-skills/ai-skills-va-mcp.md`](08-ai-skills/ai-skills-va-mcp.md) — thiếu điều kiện C.
+- Validator email đã viết lại sau khi đo: `net/mail` nhận **7/11** input rác, hành vi mới
+  bị khoá bằng bảng test trong `template/internal/core/user_test.go`.
 - Đã chạy `govulncheck` bốn lần: 16 CVE (toolchain cũ) → 0 (nâng toolchain) → **2 CVE khi thêm pgx**
   (`x/text@v0.29.0` transitively) → 0 (nâng `x/text` v0.45.0). Chuỗi đầy đủ ở
   [`FICTIONS-VA-SU-THAT.md`](FICTIONS-VA-SU-THAT.md).

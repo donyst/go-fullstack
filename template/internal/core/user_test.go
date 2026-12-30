@@ -111,6 +111,69 @@ func TestServiceCreate(t *testing.T) {
 	}
 }
 
+// TestValidEmailShape khoá chặt hình dạng mà validEmail nhận/từ chối, bằng đúng
+// các ca đã đo độc lập cạnh net/mail.ParseAddress. Ba ca đầu tiên trong nhóm
+// từ chối từng lọt được vào DB ở bản validator cũ — đó là lý do bảng này tồn tại.
+// Nếu có ai sửa hàm và muốn sửa theo test, phải giải thích được bằng chứng.
+func TestValidEmailShape(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		email string
+		want  bool
+		why   string
+	}{
+		{"a@b.com", true, "hợp lệ tối thiểu"},
+		{"good@sub.example.co.uk", true, "nhiều label"},
+		{"x@y.museum", true, "TLD dài"},
+		{"user+tag@example.com", true, "dấu cộng trong local"},
+		{"a@b", false, "domain không có dấu chấm (net/mail nhận)"},
+		{"a@[127.0.0.1]", false, "IP literal (net/mail nhận)"},
+		{"a@-b.com", false, "label bắt đầu bằng '-' (net/mail nhận)"},
+		{"root@localhost", false, "domain single-label (net/mail nhận)"},
+		{`"a b"@c.com`, false, "quoted local (net/mail trả Address = 'a b@c.com')"},
+		{"a@b.c0m", false, "TLD có chữ số (net/mail nhận)"},
+		{"Tris <tris@example.com>", false, "display name lẫn vào (net/mail nhận)"},
+		{"a b@c.com", false, "local có khoảng trắng — bản cũ nhận"},
+		{"a@b..com", false, "label rỗng"},
+		{"a@b.c", false, "TLD dài 1"},
+		{".lead@example.com", false, "local bắt đầu bằng '.'"},
+		{"trail.@example.com", false, "local kết thúc bằng '.'"},
+		{"", false, "rỗng"},
+		{strings.Repeat("a", 65) + "@example.com", false, "local dài hơn 64"},
+		{"a@" + strings.Repeat("b.", 130) + "com", false, "tổng độ dài vượt 254"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.why, func(t *testing.T) {
+			t.Parallel()
+			if got := validEmail(tc.email); got != tc.want {
+				t.Errorf("validEmail(%q) = %v, want %v (%s)", tc.email, got, tc.want, tc.why)
+			}
+		})
+	}
+}
+
+// TestServiceCreateRejectsLookalikeEmails kiểm tra cùng hành vi nhưng đi qua
+// API công khai: đây là những input mà một AI (hoặc người) rất dễ coi là hợp lệ.
+func TestServiceCreateRejectsLookalikeEmails(t *testing.T) {
+	t.Parallel()
+
+	svc := NewService(newFakeStore())
+	for _, email := range []string{
+		"a b@c.com",
+		"Tris <tris@example.com>",
+		"a@[127.0.0.1]",
+		"a@-b.com",
+		"a@b.c0m",
+	} {
+		_, err := svc.Create(context.Background(), email, "X")
+		if !errors.Is(err, ErrInvalidEmail) {
+			t.Errorf("Create(%q) err = %v, want ErrInvalidEmail", email, err)
+		}
+	}
+}
+
 func TestServiceGetNotFound(t *testing.T) {
 	t.Parallel()
 

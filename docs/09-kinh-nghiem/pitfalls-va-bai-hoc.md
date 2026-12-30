@@ -151,6 +151,7 @@ Quy tắc: khi không có lỗi thì return literal `nil`, đừng return biến
 | Benchmark 1 lần rồi kết luận "nhanh hơn 20%" | đó là noise của CPU | luật 24 + benchstat trong CI |
 | `panic(err)` trong handler | sập cả worker | recover middleware + review |
 | Test chỉ happy path | refactor không an toàn | bắt buộc test nhánh lỗi |
+| `mail.ParseAddress` dùng làm bộ validate email | nó parse cú pháp header RFC 5322, không hỏi "gửi tới đây được không" — đo thật nhận **7/11** input rác (`a@b`, `a@[127.0.0.1]`, `a@-b.com`, `"a b"@c.com`, `Tris <tris@x.com>`) | validator hình dạng riêng + bảng test khoá hành vi (xem `template/internal/core/user_test.go`) |
 
 ## 9. Ba câu tự vấn trước mỗi merge
 
