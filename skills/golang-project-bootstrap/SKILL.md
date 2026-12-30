@@ -96,19 +96,25 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      # Bản mới nhất kiểm chứng 30/12/2026: checkout v7.0.1, setup-go v7.1.0,
+      # golangci-lint-action v10.0.0. Ghim SHA khi dùng production.
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: "1.27.5"   # ghim tường minh; go-version-file đọc `go` chứ KHÔNG đọc `toolchain`
       - run: test -z "$(gofmt -l .)"
       - run: go vet ./...
       - run: go build ./...
       - run: go test -race ./...
-      - uses: golangci/golangci-lint-action@v7
+      - uses: golangci/golangci-lint-action@v10
         with:
           version: v2.16.0
-      - run: go tool govulncheck ./...
+      - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 ```
+
+> `go-version-file` là cái bẫy: nó đọc directive `go` trong go.mod, bỏ qua dòng `toolchain`.
+> Nếu go.mod ghi `go 1.26` + `toolchain go1.27.5`, CI sẽ cài Go 1.26 và golangci-lint từ chối chạy
+> ("language version used to build golangci-lint is lower than the targeted Go version").
 
 (Ghi chú: version `actions/checkout`, `actions/setup-go`, `golangci-lint-action` và tag `distroless` ở trên là ví dụ cấu trúc — cần đối chiếu bản mới nhất/SHA thực tế trước khi đưa vào repo thật.)
 

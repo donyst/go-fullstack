@@ -69,7 +69,6 @@ func FetchAll(ctx context.Context, urls []string) ([]FetchResult, error) {
 
 An toàn vì: `SetLimit` chặn số goroutine đang chạy; `WithContext` huỷ ctx ngay khi có lỗi đầu tiên nên ai
 đang chờ I/O thoát chứ không treo tới timeout; `Wait()` không deadlock vì `g.Go` tự đếm.
-
 ### 2. Worker pool cố định — `sync.WaitGroup.Go`
 
 ```go
@@ -113,8 +112,8 @@ func RunPool(ctx context.Context, jobs []int, workers int) (int64, error) {
 
 > **`WaitGroup.Go` là Go 1.25, không phải 1.26.** Nguồn: `go1.25-notes.txt` dòng 905–906 — *"The new
 > WaitGroup.Go method makes the common pattern of creating and counting goroutines more convenient."*
-> Đã grep `go1.26-notes.txt`: **không có dòng nào nhắc WaitGroup**. Bảng trong
-> `docs/FICTIONS-VA-SU-THAT.md` ghi đúng 1.25; bản PDF gốc cũng vậy (`wg.Go()` nằm ở dòng 1.25).
+> Đã grep `go1.26-notes.txt`: **không có dòng nào nhắc WaitGroup**. Bảng `docs/FICTIONS-VA-SU-THAT.md` và
+> PDF gốc (`extracted.txt` dòng 17) đều ghi đúng 1.25 — nếu gặp tài liệu nào đó nói 1.26 thì nó sai.
 
 Chỗ dễ sai nhất: `for v := range in` trong worker **chỉ kết thúc khi bên gửi `close(in)`**. Quên close →
 `wg.Wait()` treo vĩnh viễn; close từ bên nhận → panic. Test `TestRunPoolNoLeak` (4 job, 3 worker) →
@@ -152,7 +151,6 @@ func MapStage(ctx context.Context, in <-chan int, f func(int) int) <-chan int {
 	}()
 	return out
 }
-
 func Sum(ctx context.Context, in <-chan int) (int, error) {
 	total := 0
 	for {
@@ -206,12 +204,11 @@ func (l *Loader) Load(ctx context.Context, key string, fetch func(context.Contex
 
 Stampede: key vừa expire, 500 request đồng thời miss, cả 500 cùng đánh DB. `Do(key, f)` gộp mọi lời gọi
 **đang chờ cùng key** thành một lần chạy `f`. Test `TestSingleflightDedup`: 20 goroutine cùng key, fetch
-chậm 5 ms → `PASS`, test fail nếu số lần fetch `>= 20`.
-
-Bốn cạm bẫy có thật: (1) **ctx của người thắng cuộc giết cả nhóm** — `f` dùng ctx của goroutine tới trước,
-nó huỷ thì mọi waiter nhận cùng lỗi; muốn độc lập thì dựng ctx mới bên trong `f`. (2) `Do` giữ key tới khi
-`f` xong, `f` chậm thì hàng đợi dài — kết hợp `rate.Limiter`. (3) cần `Forget` khi TTL ngắn và muốn cho
-phép thử lại ngay sau khi ghi. (4) `v.(string)` là assertion trên `any`, sai kiểu là panic.
+chậm 5 ms → `PASS`, test fail nếu số lần fetch `>= 20`. Bốn cạm bẫy có thật: (1) **ctx của người thắng
+cuộc giết cả nhóm** — `f` dùng ctx của goroutine tới trước, nó huỷ thì mọi waiter nhận cùng lỗi; muốn độc
+lập thì dựng ctx mới bên trong `f`. (2) `Do` giữ key tới khi `f` xong, `f` chậm thì hàng đợi dài — kết hợp
+`rate.Limiter`. (3) cần `Forget` khi TTL ngắn và muốn cho phép thử lại ngay sau khi ghi. (4) `v.(string)`
+là assertion trên `any`, sai kiểu là panic.
 
 ### 5. Rate limit — `golang.org/x/time/rate`
 
@@ -231,8 +228,7 @@ func Throttle(ctx context.Context, n int, lim *rate.Limiter) error {
 | --- | --- | --- |
 | `rate.NewLimiter(rate.Every(10*time.Millisecond), 5)` | tốc độ + burst | API ngoài có quota giây |
 | `lim.Allow()` | lấy ngay, fail nhanh | bảo vệ downstream → trả 429 |
-| `lim.Wait(ctx)` | chờ tới lượt, tôn trọng ctx | batch, ingest |
-| `lim.WaitN(ctx, n)` | chờ n token một lúc | gộp upload |
+| `lim.Wait(ctx)` / `lim.WaitN(ctx, n)` | chờ tới lượt, tôn trọng ctx | batch, ingest, gộp upload |
 
 Lỗi thật mà test bắt được trên máy này, nguyên văn từ `rate`:
 `chờ rate limit: rate: Wait(n=1) would exceed context deadline` — `Wait` không bao giờ chờ lâu hơn ctx,
@@ -292,45 +288,13 @@ row := db.QueryRowContext(ctx, `SELECT id FROM users WHERE email = $1`, email)
 
 ## Tìm leak, xếp theo chi phí tăng dần
 
-**1. `runtime.NumGoroutine()` trong test** — rẻ nhất, không dependency:
-
-```go
-before := runtime.NumGoroutine()
-runWorkload(t.Context())
-time.Sleep(100 * time.Millisecond) // cho goroutine kịp thoát
-if after := runtime.NumGoroutine(); after-before > 10 {
-	t.Errorf("goroutine %d -> %d, nghi leak", before, after)
-}
-```
-
-**2. `go.uber.org/goleak`** — mặc định nên có trong mọi package có concurrency:
-
-```go
-func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
-```
-
-Package `patterns` ở trên chạy xanh với đúng một dòng này; nó không làm test giòn, chỉ fail khi thật sự
-còn goroutine sống.
-
-**3. `/debug/pprof/goroutine` trên production:**
-
-```bash
-curl -s "http://127.0.0.1:6060/debug/pprof/goroutine?debug=1" | Select-String '^\d+ goroutine '
-```
-
-Vài dòng đầu là histogram theo trạng thái (`chan receive`, `select`, `semacquire`). Hàng nghìn goroutine
-kẹt cùng một `chan receive` tại cùng một dòng code = chẩn đoán xong.
-
-**4. `/debug/pprof/goroutineleak` — experiment ở 1.26, GA ở 1.27.** Runtime phát hiện bằng GC: G chặn trên
-primitive P, P không tới được từ goroutine runnable nào → P không thể được đánh thức. Giới hạn có thật trong
-docs: **bỏ sót** leak gây bởi primitive tới được qua biến global hoặc biến local của goroutine runnable.
-Trên 1.26 phải `GOEXPERIMENT=goroutineleakprofile`; trên 1.27 mặc định và **GOEXPERIMENT đó đã bị xoá**.
-
-**5. `go tool trace`** — khi nghi scheduling / STW / GC assist:
-
-```bash
-curl -o trace.out "http://127.0.0.1:6060/debug/pprof/trace?seconds=5" && go tool trace trace.out
-```
+| # | Cách | Lệnh / code | Bắt được gì |
+| --- | --- | --- | --- |
+| 1 | `runtime.NumGoroutine()` | `before := runtime.NumGoroutine(); runWorkload(ctx); time.Sleep(100 * time.Millisecond)` rồi so `after` | mọi leak trong test, rẻ nhất, không dependency |
+| 2 | `go.uber.org/goleak` | `func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }` | fail test khi còn goroutine sống — package `patterns` ở trên xanh với đúng một dòng này |
+| 3 | `/debug/pprof/goroutine` | `curl -s "http://127.0.0.1:6060/debug/pprof/goroutine?debug=1"` | histogram theo trạng thái (`chan receive`, `select`, `semacquire`): hàng nghìn goroutine kẹt cùng một `chan receive` tại cùng một dòng code = chẩn đoán xong |
+| 4 | `/debug/pprof/goroutineleak` | `go tool pprof -http=:8080 http://127.0.0.1:6060/debug/pprof/goroutineleak` | **experiment ở 1.26, GA ở 1.27.** Runtime dùng GC để tìm: G chặn trên primitive P, P không tới được từ goroutine runnable nào → P không thể được đánh thức. Giới hạn có thật trong docs: **bỏ sót** leak gây bởi primitive tới được qua biến global hoặc biến local của goroutine runnable. Trên 1.26 phải `GOEXPERIMENT=goroutineleakprofile`; trên 1.27 mặc định và **GOEXPERIMENT đó đã bị xoá** |
+| 5 | `go tool trace` | `curl -o trace.out "http://127.0.0.1:6060/debug/pprof/trace?seconds=5" && go tool trace trace.out` | nghi scheduling / STW / GC assist |
 
 ## `testing/synctest` — test code timer/concurrency, GA từ Go 1.25
 
@@ -366,13 +330,12 @@ func TestDebounceVirtualClock(t *testing.T) {
 Output thật: `--- PASS: TestDebounceVirtualClock (0.00s)`; cả package `ok conc 0.700s` khi chạy `-race`.
 API cần biết, vậy là đủ:
 
-- Hàm tên **`synctest.Test(t, func(t *testing.T))`** và **`synctest.Wait()`** — `go doc testing/synctest`
-  trên 1.26.4 chỉ có đúng hai symbol đó. **`synctest.Run` là API cũ của bản experiment Go 1.24**
+- **Hàm tên `synctest.Test(t, func(t *testing.T))` và `synctest.Wait()`** — `go doc testing/synctest` trên
+  1.26.4 chỉ có đúng hai symbol đó. **`synctest.Run` là API cũ của bản experiment Go 1.24**
   (`GOEXPERIMENT=synctest`), bị gỡ ở 1.26 — code AI sinh ra gọi `synctest.Run` **không compile được**.
 - Đồng hồ bubble bắt đầu tại midnight UTC 2000-01-01; `time.Sleep`, `time.After`, `time.Ticker` chạy trên
-  clock ảo.
-- Không dùng được với I/O mạng thật, syscall, `sync.Mutex.Lock` (không phải "durably blocked"). Test mạng
-  thì dựng fake conn bằng `net.Pipe()`.
+  clock ảo. Không dùng được với I/O mạng thật, syscall, `sync.Mutex.Lock` (không phải "durably blocked") —
+  test mạng thì dựng fake conn bằng `net.Pipe()`.
 
 ## Checklist trước khi merge code concurrency
 

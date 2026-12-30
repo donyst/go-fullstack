@@ -14,21 +14,13 @@ Số liệu đo trên máy soạn: `go1.26.4 windows/amd64`, CPU `11th Gen Intel
 ### 1. Prealloc slice/map khi biết cỡ
 
 ```go
-func before(data []Item) []string {
-	var names []string // grow dần 1, 2, 4, …: mỗi lần grow là một copy
-	for _, it := range data {
-		names = append(names, it.Name)
-	}
-	return names
-}
+var names []string                       // TRƯỚC: nil slice -> grow nhiều lần, mỗi lần một copy
+names = append(names, it.Name)
 
-func after(data []Item) []string {
-	names := make([]string, 0, len(data)) // một cấp phát, không grow
-	names = append(names, data[0].Name)
-	return names
-}
+names = make([]string, 0, len(data))     // SAU: một cấp phát, không grow
+names = append(names, it.Name)
 
-func indexRows(rows []Row) map[string]int { return make(map[string]int, len(rows)) }
+index := make(map[string]int, len(rows)) // map cũng vậy
 ```
 
 | | sec/op | B/op | allocs/op |
@@ -79,8 +71,7 @@ func (b *Builder) String() string { return unsafe.String(unsafe.SliceData(b.buf)
 | Copy biến | **cấm**: "Do not copy a non-zero Builder" | thoải mái |
 | Dùng khi | dựng chuỗi để trả về / log | dựng byte để gửi socket / file |
 
-Đích là **string** → `Builder`; đích là **byte** → `Buffer`. Dựng `Buffer` rồi gọi `.String()` là trả
-thêm một copy không cần thiết.
+Đích là **string** → `Builder`; đích là **byte** → `Buffer`. Dựng `Buffer` rồi `.String()` là trả thêm copy.
 
 ### 4. Buffer reuse — và khi nào `sync.Pool` không giúp gì
 
@@ -129,7 +120,7 @@ if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 ```
 
 ```go
-// io.CopyBuffer: buf dài 0 => PANIC; buf == nil => tự cấp đúng cỡ này
+// io.CopyBuffer: buf dài 0 => PANIC; buf == nil => tự cấp đúng cỡ này (32 KiB)
 buf := make([]byte, 32*1024)
 n, err := io.CopyBuffer(dst, src, buf)
 ```
@@ -263,7 +254,7 @@ env:
 
 `GOMEMLIMIT ≈ memory_limit × (1 − 0.05…0.10)` — **5–10%** là nguyên văn gc-guide: *"a good rule of thumb
 is to leave an additional 5-10% of headroom to account for memory sources the Go runtime is unaware
-of."* (Brief nội bộ ghi "10–20%" — **không có trong nguồn**, nên trang này dùng 5–10%.) Headroom trả
+of."* (Bản nháp nội bộ từng ghi "10–20%" — **không có trong nguồn**, nên trang này dùng đúng 5–10%.) Headroom trả
 cho page table, OS thread stack, allocator của cgo, file mmap.
 
 Ba "don't" nguyên văn từ guide: **đừng đặt limit khi không kiểm soát môi trường chạy** (CLI, desktop

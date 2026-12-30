@@ -1,7 +1,10 @@
 # Multi-stage: build tĩnh, chạy trên distroless nonroot.
 # Image cuối chỉ có binary + certs: không shell, không package manager.
 
-FROM golang:1.26 AS build
+# Ghim PATCH version: golang:1.26 là tag trôi, build hôm nay khác tuần sau.
+# Dòng `toolchain` trong go.mod mới là thứ quyết định compiler dùng bản nào; image ở đây
+# cần >= mức đó. Xem docs/01-nen-tang/nang-go-1.27.md.
+FROM golang:1.27.5 AS build
 WORKDIR /src
 
 # Hai lớp cache: chỉ rebuild dependency khi go.mod/go.sum đổi

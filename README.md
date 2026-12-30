@@ -58,12 +58,25 @@ go run ./checks/namingcheck ./template   # namingcheck: OK
 govulncheck ./...     # xem ghi chú dưới
 ```
 
-Năm lệnh đầu đã chạy và **xanh** trên máy soạn (go1.26.4, windows/amd64).
-`govulncheck` cũng đã chạy: nó **báo 16 lỗ hổng thư viện chuẩn mà code thực sự gọi tới**, trace chỉ
-thẳng `crypto/tls@go1.26.4` →fixed ở `go1.26.5`. Nghĩa là cổng này có răng, và máy dev nên nâng
-toolchain (xem [`docs/FICTIONS-VA-SU-THAT.md`](docs/FICTIONS-VA-SU-THAT.md)).
+Tất cả đã chạy và **xanh** trên máy soạn (windows/amd64) với `template/go.mod` = `go 1.26` +
+`toolchain go1.27.5`.
 
-Benchmark thật từ máy đó:
+Cổng này có răng thật — đây là chuỗi sự kiện đã xảy ra khi dựng repo:
+
+1. `govulncheck` trên toolchain **go1.26.4** báo **16 lỗ hổng stdlib mà code thực sự gọi tới**,
+   trace chỉ thẳng `cmd/api/main.go:45 → http.Server.ListenAndServe → tls.Conn.HandshakeContext`,
+   `crypto/tls@go1.26.4`, fixed `@go1.26.5`.
+2. Thêm `toolchain go1.27.5` vào go.mod → `govulncheck` chuyển thành **"No vulnerabilities found"**,
+   `go test ./...` vẫn xanh. Không đổi một dòng code nghiệp vụ nào.
+3. Nhưng `golangci-lint run` lại **fail**: binary cũ được build bằng go1.26.4, nhỏ hơn version module
+   đích. Cài lại khi toolchain mới đã active → `built with go1.27.5` → `0 issues`.
+
+Bài học đã viết thành luật ở [`docs/01-nen-tang/nang-go-1.27.md`](docs/01-nen-tang/nang-go-1.27.md):
+`toolchain` tách language version khỏi compiler (nhận vá bảo mật mà chưa bật tính năng ngôn ngữ mới),
+và **nâng toolchain trước, cài lại linter sau**.
+
+Benchmark thật từ máy đó (`-count=10`, dao động 539–713 ns/op — chính sự dao động này là lý do phải
+dùng `benchstat` thay vì nhìn hai lần chạy):
 
 ```text
 BenchmarkServiceCreate-8    1895264    680.8 ns/op    421 B/op    1 allocs/op

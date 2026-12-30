@@ -136,13 +136,14 @@ trên binary <1.26 ở máy này)`, hãy dry-run bằng Git: chạy trên cây s
 ## 6. Sáu lỗi người và AI hay gặp khi nâng Go
 
 1. **Tin AI (hoặc tin blog) nói tính năng X ra ở bản Y mà không grep release notes.** Hai cái bẫy
-   thật trên máy này: `WaitGroup.Go` là của **1.25** (rất hay bị gán nhầm cho 1.26 vì notes 1.26 cũng
-   nhắc tới `go fix` cho waitgroup); và chuỗi **"v3.3.1" trên trang blog Wails là version của linter
+   thật trên máy này: `WaitGroup.Go` là của **1.25** (`go1.25-notes.txt` có 3 lượt "WaitGroup", còn
+   `go1.26-notes.txt` là **0** — rất hay bị gán nhầm vì 1.27 mới đổi tên analyzer `waitgroup` →
+   `waitgroupgo`); và chuỗi **"v3.3.1" trên trang blog Wails là version của linter
    `exhaustruct`** trong mục changelog, không phải version Wails — bản Wails mới nhất là **v3.2.0**.
    AI lẫn người đều trộn nhớ giữa nhiều minor release / nhiều bảng trong cùng một trang.
-2. **Quên bump version trong `Dockerfile`.** Repo này hiện vẫn có `FROM golang:1.26 AS build` trong
-   `template/Dockerfile`: nâng local và CI xong mà quên Dockerfile sẽ làm binary production build bằng
-   toolchain cũ (hoặc tag trôi).
+2. **Quên bump version trong `Dockerfile`.** `template/Dockerfile` đã được ghim `golang:1.27.5`, nhưng
+   đây đúng là chỗ mọi người quên: nâng local + CI xong mà quên Dockerfile thì binary production vẫn
+   build bằng toolchain cũ (hoặc tag trôi).
 3. **Dùng tính năng mới khi `go.mod` chưa nâng.** Ví dụ gọi `uuid` hoặc viết generic method khi
    `go.mod` còn `go 1.26` → compile fail dù máy đã cài 1.27.
 4. **Xoá `GODEBUG` quá sớm — hoặc giữ giá trị cũ quá muộn.** Xoá ngay sau khi nâng khi chưa theo dõi
@@ -156,24 +157,24 @@ trên binary <1.26 ở máy này)`, hãy dry-run bằng Git: chạy trên cây s
 
 ## 7. Ghim version trong `Dockerfile` và CI
 
-Hiện trạng của repo này (trích từ [`template/Dockerfile`](../../template/Dockerfile) và
-[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)):
+Repo này sau đợt kiểm chứng đã ghim bản vá mới nhất ở mọi nơi — xem
+[`template/Dockerfile`](../../template/Dockerfile) và [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml):
 
 ```dockerfile
-# Hiện tại trong template/Dockerfile (tag minor trôi, chưa ghim patch)
-FROM golang:1.26 AS build
+# Đúng: ghim patch version, đừng dùng tag minor trôi (golang:1.26 đổi lặng lẽ theo tuần)
+FROM golang:1.27.5 AS build
 ```
 
 ```yaml
-# Hiện tại trong .github/workflows/ci.yml (lấy `go 1.26` từ template/go.mod)
-- uses: actions/setup-go@v5
+# BẪY: go-version-file đọc directive `go 1.26`, KHÔNG đọc dòng `toolchain go1.27.5`.
+# Kết quả: CI cài Go 1.26 → golangci-lint fail vì binary của nó build bằng Go cũ hơn module đích.
+- uses: actions/setup-go@v7
   with:
     go-version-file: template/go.mod
-    cache-dependency-path: template/go.sum
 ```
 
-Khuyến nghị khi nâng lên Go 1.27.5 — **ghim rõ patch version `1.27.5`** để local, CI và Docker build
-cùng một toolchain:
+Khuyến nghị (đang áp dụng trong `.github/workflows/ci.yml`) — **ghim rõ patch version `1.27.5`**
+để local, CI và Docker build cùng một toolchain:
 
 ```dockerfile
 FROM golang:1.27.5 AS build
@@ -185,15 +186,42 @@ RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/api ./c
 ```
 
 ```yaml
-- uses: actions/setup-go@v6   # kiểm tra tag mới nhất trên GitHub (chưa kiểm chứng trong docs/sources/)
+# Bản mới nhất đã kiểm chứng qua GitHub API `releases/latest`, 30/12/2026:
+- uses: actions/checkout@v7            # v7.0.1 (2026-07-20)
+- uses: actions/setup-go@v7            # v7.1.0 (2026-11-17)
   with:
     go-version: "1.27.5"
     cache-dependency-path: template/go.sum
-- uses: golangci/golangci-lint-action@v6
+- uses: golangci/golangci-lint-action@v10   # v10.0.0 (2026-12-19)
   with:
-    version: v2.16.0          # đã kiểm chứng hỗ trợ go 1.27 (từ v2.13.0)
+    version: v2.16.0
     working-directory: template
 ```
+
+### Cái bẫy thật: golangci-lint từ chối module 1.27 dù đã v2.16.0
+
+Khi thêm `toolchain go1.27.5` vào `template/go.mod` (giữ nguyên `go 1.26`), trên máy này:
+
+```text
+ok   .../internal/core
+ok   .../internal/httpapi
+golangci-lint run:
+Error: can't load config: the Go language version (go1.26) used to build golangci-lint
+       is lower than the targeted Go version (1.27.5)
+```
+
+Quy tắc đúng **không phải** "golangci-lint >= v2.13 là lint được Go 1.27" như nhiều tài liệu ghi,
+mà là: **binary golangci-lint phải được build bằng Go >= version module đích**. Bản v2.16.0 tải về
+trên máy này tình cờ được build bằng go1.26.4 nên bị chặn. Cách sửa: cài lại khi toolchain mới
+đã active
+
+```powershell
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+golangci-lint --version   # dòng "built with goX.Y" phải >= version trong go.mod
+```
+
+Trong CI thì `golangci-lint-action@v10` tự lo việc này, nhưng nếu đội cài tay bằng `go install`
+thì phải nhớ đúng thứ tự: **nâng toolchain trước, cài lại lint sau**.
 
 Nguyên tắc: đừng chỉ dựa vào `go-version-file: go.mod` nếu `go.mod` chỉ ghi `go 1.27` không có patch;
 ghim `"1.27.5"` (CI) và `golang:1.27.5` (Docker) để tránh bản build đổi lặng lẽ giữa hai lần chạy.

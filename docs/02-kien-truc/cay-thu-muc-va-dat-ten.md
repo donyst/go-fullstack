@@ -74,8 +74,8 @@ shop/                            # MỘT module Go, nhiều binary
 Ba điểm hay vấp:
 
 1. **Frontend không nằm trong `internal/`** — `internal/` là không gian import của Go, còn `web/` thì
-   npm/vite/CI cần thấy với đường dẫn ổn định. Nhét `web/` vào `internal/web/` "cho gọn" chỉ khiến
-   `go:embed` và script build vấp.
+   npm/vite/CI cần đường dẫn ổn định. Nhét `web/` vào `internal/web/` "cho gọn" chỉ khiến `go:embed`
+   và script build vấp.
 2. **Desktop app là một *binary khác*, không phải một *dịch vụ khác*.** Nó gọi thẳng
    `internal/core` qua binding, không HTTP tới chính nó. Nếu `desktop/` phải gọi HTTP để lấy dữ
    liệu, nghiệp vụ đã rơi nhầm xuống tầng HTTP.
@@ -143,7 +143,7 @@ mới biết import gì.
 | Chữ thường liền mạch, `^[a-z][a-z0-9]*$` | Import path gõ tay mỗi ngày. Windows và macOS mặc định là filesystem **không phân biệt hoa/thường**, nên hai thư mục `Cart`/`cart` đứng cạnh nhau không ai kêu gì — tới Linux CI mới vỡ | `pkg-name` |
 | Không gạch dưới, không mixedCaps | Effective Go: "lower case, single-word names; there should be no need for underscores or mixedCaps" | `pkg-name` |
 | Tên package = tên thư mục cha | `encoding/base64` có package `base64`, không phải `encoding_base64`. Go doc chính thức dùng quy tắc này làm ví dụ | `pkg-dir-mismatch` |
-| Một thư mục một package | Go compile theo thư mục, không theo file. Hai package một thư mục = một nửa thư mục không import được như bạn nghĩ | `one-pkg-per-dir` |
+| Một thư mục một package | Go gom file theo thư mục thành **một** package; hai package một thư mục là lỗi build thật — `found packages alpha (a.go) and beta (b.go) in C:\...\twopkg` (tái hiện trên go1.26.4) | `one-pkg-per-dir` |
 | Danh từ miền nghiệp vụ, số ít | Người đọc suy ra nội dung từ tên. `cart`, `billing`, `user` mô tả *cái gì*; `utils` mô tả *tính chất kỹ thuật* — thứ luôn đổi | `pkg-forbidden` |
 | Ngắn vì mọi caller phải gõ lại | Effective Go: "Err on the side of brevity, since everyone using your package will be typing that name" | không |
 | Không lặp tên package trong tên symbol | `user.NewUserService` → caller gọi `user.New` rồi vẫn đọc đủ nghĩa; lặp tên là trả phí hai lần cho một thông tin | không |
@@ -186,17 +186,18 @@ bằng `.`, file `*.pb.go`, path chứa `go_generated`. Lưu ý `checks/` là **
 `cannot find main module`, phải `cd checks` rồi build.
 
 ```powershell
-cd checks; go build -o namingcheck.exe .\namingcheck; cd ..
-.\checks\namingcheck.exe .\template
-# namingcheck: OK — .\template tuân thủ quy ước
+# Cách gọn, không tạo artifact trong repo:
+cd checks; go run ./namingcheck ..\template
+# namingcheck: OK — ..\template tuân thủ quy ước
 ```
+
+Nếu muốn có binary dùng nhiều lần thì build ra thư mục ngoài repo (`go build -o ..\..\bin\namingcheck.exe ./namingcheck`),
+đừng bỏ `.exe` vào cây source — `.gitignore` của repo này đã chặn `*.exe` nên commit sẽ âm thầm thiếu file.
 
 Bổ sung song song trong [`template/.golangci.yml`](../../template/.golangci.yml) (`default: standard`
 = errcheck, govet, ineffassign, staticcheck, unused, cộng `revive` với rule `exported` và
 `package-comments`, formatters `gofumpt` + `goimports`). Lint bắt cái đã có luật viết;
 `namingcheck` bắt cái Go toolchain không bao giờ phàn nàn — và ngược lại.
-
----
 
 ## `golang-standards/project-layout` ≠ chuẩn của Go team
 
@@ -312,14 +313,11 @@ shop/
 └── .github/workflows/ci.yaml                # gofmt → vet → lint → test -race → build
 ```
 
-Ba quyết định trong cây này nên hiểu lý do, nếu không bạn sẽ bị lôi ngược lại:
-
-**1. `sqlcgen/` là package con của `store/`, không ngang hàng với `core/`.** Code sinh chỉ xuất hiện ở
-rìa: `store` bọc `sqlcgen` phía sau `core.Store`, nên core không bao giờ import tên hàm SQL. Đổi query
-= đổi một file `.sql` + chạy `sqlc generate`; core và test core không đổi.
-
-**2. `worker` và `api` là hai binary, một module, một `internal/core`.** Đừng tách hai module để
-"isolated deployment": hai module = hai bản sao type `User` = một cuộc chiến chuyển đổi kiểu vĩnh viễn.
+Cả ba cây trên đều phẳng ở gốc. Điểm cần hiểu: `sqlcgen/` là package con của `store/`, không ngang hàng
+với `core/` — code sinh chỉ xuất hiện ở rìa, `store` bọc nó phía sau `core.Store`, nên core không bao giờ
+import tên hàm SQL. Đổi query = đổi một file `.sql` + `sqlc generate`; core và test core không đổi.
+`worker` và `api` cũng là **hai binary, một module, một `internal/core`**: tách làm hai module để
+"isolated deployment" nghĩa là hai bản sao type `User` và một cuộc chiến chuyển đổi kiểu vĩnh viễn.
 
 **3. `web/` là một đơn vị build riêng, không phải "static asset của Go".** Nhúng `web/dist` bằng `embed`
 thì được, nhúng `node_modules` thì không. Ghi rõ trong Makefile rằng `make build` phải chạy
@@ -330,27 +328,25 @@ thì được, nhúng `node_modules` thì không. Ghi rõ trong Makefile rằng 
 ## Nguồn đã đối chiếu
 
 - <https://go.dev/doc/modules/layout> — "Organizing a Go module": basic package, basic command,
-  `internal/` cho package hỗ trợ, `cmd/` convention cho mixed repo, layout server project,
-  khuyến nghị tách package dùng chung ra module riêng.
+  `internal/` cho package hỗ trợ, `cmd/` là convention ("isn't strictly necessary" với repo chỉ có
+  commands), layout server project, tách package dùng chung ra module riêng.
 - <https://go.dev/doc/effective_go> — mục *Package names*: single-word lowercase, không underscore/
   mixedCaps, package name = base name của thư mục (`encoding/base64` → `base64`), ưu tiên ngắn.
 - <https://github.com/golang-standards/project-layout> — 56.766 sao
   ([`sources/gh-golang-standards_project-layout.json`](../sources/gh-golang-standards_project-layout.json),
-  `pushed_at` 2026-04-28). Câu "NOT an official standard defined by the core Go dev team" lấy từ
-  README gốc (`raw.githubusercontent.com/.../master/README.md`, tải từ máy này 30/12/2026).
-- <https://go.dev/doc/modules/layout> — chính repo đó cũng dẫn tới trang này: "the core Go team provides
-  a great set of general guidelines", và trang đó có sẵn `internal` + `cmd`.
+  `pushed_at` 2026-04-28). Câu *"NOT an official standard defined by the core Go dev team"* lấy từ README
+  gốc (tải qua `raw.githubusercontent.com`, 30/12/2026) — README đó cũng dẫn thẳng tới
+  `go.dev/doc/modules/layout`.
 - <https://go.dev/doc/modules> · <https://go.dev/doc/code> — module, package path.
-- <https://github.com/wailsapp/wails> — v3.2.0, 37.469 sao (theo FICTIONS + `sources/gh-wailsapp_wails.json`).
-- <https://github.com/sqlc-dev/sqlc> · <https://github.com/pressly/goose> ·
-  <https://github.com/jackc/pgx> — tool trong cây fullstack, số sao lấy từ `docs/sources/gh-*.json`.
-- <https://github.com/golangci/golangci-lint> — v2.16.0; trên máy này `golangci-lint --version`
-  báo `2.16.0 built with go1.26.4`.
-- [`docs/FICTIONS-VA-SU-THAT.md`](../FICTIONS-VA-SU-THAT.md) — version Go/Wails, danh sách
-  package tên cấm do `namingcheck` thực thi.
+- <https://github.com/wailsapp/wails> v3.2.0 (37.469 sao) · <https://github.com/sqlc-dev/sqlc> ·
+  <https://github.com/pressly/goose> · <https://github.com/jackc/pgx> — số sao đọc từ
+  `docs/sources/gh-*.json` theo FICTIONS.
+- <https://github.com/golangci/golangci-lint> — v2.16.0; `golangci-lint --version` trên máy này báo
+  `2.16.0 built with go1.26.4`.
+- [`FICTIONS-VA-SU-THAT.md`](../FICTIONS-VA-SU-THAT.md) — version Go/Wails, danh sách package cấm.
 - [`checks/namingcheck/main.go`](../../checks/namingcheck/main.go) — regex `rePkgName`, map
-  `pkgForbidden`, và các rule ID in ra lỗi: `pkg-name`, `pkg-forbidden`, `pkg-dir-mismatch`,
-  `one-pkg-per-dir`, `file-name`, `export-doc`, `export-doc-prefix` (thêm `parse` khi file không parse được).
-  Output thật chạy trên máy: `namingcheck: OK — .\template tuân thủ quy ước`.
-- [`template/`](../../template) — cây thật: `cmd/api`, `internal/{core,httpapi,store}`,
-  `go.mod` ghi `go 1.26`, kèm [`.golangci.yml`](../../template/.golangci.yml).
+  `pkgForbidden`, các rule ID: `pkg-name`, `pkg-forbidden`, `pkg-dir-mismatch`, `one-pkg-per-dir`,
+  `file-name`, `export-doc`, `export-doc-prefix` (thêm `parse` khi file không parse được). Output thật:
+  `namingcheck: OK — .\template tuân thủ quy ước`.
+- [`template/`](../../template) — cây thật: `cmd/api`, `internal/{core,httpapi,store}`, `go.mod` ghi
+  `go 1.26`, kèm [`.golangci.yml`](../../template/.golangci.yml).

@@ -55,9 +55,10 @@ liệu nếu chưa có ở đây; nếu phải nói điều chưa kiểm chứng
 
 | Tool | Bản mới | Ghi chú |
 | --- | --- | --- |
-| golangci-lint | **v2.16.0** (published 2026-12-09) | repo ~19,6k sao |
+| golangci-lint | **v2.16.0** (published 2026-12-09) | repo ~19,6k sao; **đã cài và chạy thật** trên máy này, `--version` → `2.16.0 built with go1.27.5` (sau khi cài lại dưới toolchain 1.27.5) |
 | Wails | **v3.2.0** (published 2026-12-23) | repo ~37,5k sao |
 | samber/cc-skills-golang | push 2026-12-01, 4.222 sao | 47 skill |
+| benchstat | đã cài qua `golang.org/x/perf` | module pseudo-version `v0.0.0-20261209194708-331cfee220ce`, binary tại `%USERPROFILE%\go\bin\benchstat.exe` — **đã dùng thật** để sinh bảng A/B trong `docs/03-hieu-nang/` |
 
 > **Lưu ý khi tra Wails:** chuỗi "v3.3.1" trong blog Wails là **version của linter `exhaustruct`**
 > ở mục changelog, không phải version Wails. Bản Wails mới nhất kiểm chứng qua GitHub API:
@@ -169,13 +170,77 @@ Kết luận rút ra cho tài liệu: **go1.26.4 đã lỗi thời so với go1.
 "govulncheck chưa chạy trên máy này" → giờ đã chạy, và nó **fail** (exit 3) vì toolchain cũ,
 không phải vì template có dependency nguy hiểm.
 
+## Hai phát hiện quan trọng nhất của phiên soạn này (đã tái hiện lại được)
+
+**1. `toolchain` ≠ language version, và đó là cách nâng cấp rẻ nhất.**
+`go.mod` giữ `go 1.26` nhưng thêm `toolchain go1.27.5`: `go version` → **go1.27.5** (tự tải qua
+`GOTOOLCHAIN=auto`, không phải cài lại Go), test vẫn xanh, nhưng tính năng ngôn ngữ mới vẫn bị chặn.
+Kết quả `govulncheck` trên `template/`:
+
+```text
+toolchain go1.26.4  → "Your code is affected by 16 vulnerabilities from the Go standard library"
+                      trace: cmd/api/main.go:45 → http.Server.ListenAndServe
+                             → tls.Conn.HandshakeContext ; crypto/tls@go1.26.4, fixed @go1.26.5
+toolchain go1.27.5  → "No vulnerabilities found."
+```
+
+Không sửa một dòng code nghiệp vụ nào — chỉ đổi toolchain.
+
+**2. Quy tắc golangci-lint thật khác với quy tắc vẫn lan truyền.**
+Không phải "golangci-lint >= v2.13 là lint được Go 1.27". Quy tắc đúng: **binary golangci-lint phải
+được build bằng Go >= version module đích**. Cùng một bản v2.16.0 (mod sum `h1:Er6YTUy...` giống hệt):
+
+```text
+built with go1.26.4 + module nhắm 1.27.5 → Error: can't load config: the Go language version
+  (go1.26) used to build golangci-lint is lower than the targeted Go version (1.27.5)
+built with go1.27.5 + module nhắm 1.27.5 → 0 issues.
+```
+
+Hệ quả cho CI: `actions/setup-go` với **`go-version-file` đọc directive `go` (1.26), KHÔNG đọc dòng
+`toolchain`** → CI sẽ cài Go 1.26 và dính đúng lỗi trên. Phải ghim `go-version: "1.27.5"` tường minh
+hoặc nâng cả `go` directive. Đây là bug thật em đã gặp và sửa trong `.github/workflows/ci.yml`.
+Thứ tự an toàn: **nâng toolchain trước, cài lại linter sau.**
+
+## Đã kiểm chứng bằng code chạy thật trên máy soạn (go1.26.4 → 1.27.5, windows/amd64)
+
+| Kiểm chứng | Kết quả | Hệ quả ghi vào docs |
+| --- | --- | --- |
+| `go doc testing/synctest` trên 1.26.4 | chỉ có `func Test(t *testing.T, f func(*testing.T))` và `func Wait()` | **`synctest.Run` không tồn tại ở 1.26** — đó là API experiment của 1.24, đã bị gỡ. AI sinh code rất hay gọi `synctest.Run` → không compile được |
+| `pprof.Lookup("goroutineleak")` mặc định 1.26.4 | `false` | đúng như notes: 1.26 chỉ là experiment |
+| …với `GOEXPERIMENT=goroutineleakprofile` | `true`, `runtime.Version()` → `go1.26.4-X:goroutineleakprofile` | script CI cũ đặt GOEXPERIMENT này sẽ **chết ở 1.27** vì cờ đã bị xoá |
+| …trên toolchain 1.27.5 | `true`, không cần GOEXPERIMENT | GA thật |
+| `pprof.Lookup("trace")` | `false` ở mọi bản | `go tool trace` dùng file, **không** phải `pprof.Profile` → docs nào bảo "fetch /debug/pprof/trace như profile thường để Lookup" là sai |
+| `go doc runtime.SetBlockProfileRate` | `func SetBlockProfileRate(rate int)` — **không trả gì** | khác `SetMutexProfileFraction(rate int) int` (trả giá trị cũ). AI hay `old := runtime.SetBlockProfileRate(...)` → compile fail |
+| `go install .../wails3@v3.2.0` | exit 0, `wails3 version` → `v3.2.0` | lệnh trong PDF đúng |
+| `wails3 version --sysinfo` | `ERROR flag provided but not defined` | **đừng dùng cờ này**, dùng `wails3 doctor` |
+| `go list -m -versions github.com/wailsapp/wails/v3` | ổn định mới nhất `v3.2.0`; sau đó chỉ `v3.3.0-nightly.*` | **không có v3.3.1** |
+| `go help fix` / `go tool fix help` trên 1.26.4 | **có** cờ `-diff`; analyzer còn `fmtappendf` + `waitgroup` | 1.27 bỏ `fmtappendf`, đổi `waitgroup` → `waitgroupgo` |
+| Grep `waitgroup` trong release notes | 1.25 = 3 lượt, **1.26 = 0 lượt**, 1.27 = 2 lượt | `WaitGroup.Go` chắc chắn là **1.25**; ai gán cho 1.26 là sai |
+| `toolchain go1.27.5` trong go.mod (go directive vẫn 1.26) | `go version` → **go1.27.5**, auto-download qua `GOTOOLCHAIN=auto` | xem hộp dưới |
+| `go doc crypto/argon2` | `cannot find package` | **argon2 không có trong stdlib** → dùng `golang.org/x/crypto/argon2` |
+| `go test -race` trên Windows máy này | chạy được (có gcc từ WinGet `BrechtSanders.WinLibs.POSIX.UCRT`) | không phải mọi máy Windows đều thế — CI cần kiểm tra |
+
+> [!IMPORTANT]
+> **Tách language version khỏi toolchain.** `go.mod` để `go 1.26` + `toolchain go1.27.5` cho phép
+> nhận bản vá bảo mật và cải thiện runtime/compiler của 1.27 **mà không** bật tính năng ngôn ngữ mới
+> (generic method, `uuid`, `encoding/json/v2` vẫn bị chặn cho tới khi sửa `go` directive).
+> Đây là đường nâng cấp an toàn nhất cho dự án đang chạy, và là cách xử lý trực tiếp kết quả
+> `govulncheck` bên dưới (16 CVE stdlib do toolchain 1.26.4, không phải do dependency).
+
 ## gopls MCP
 
 Gopls có built-in MCP server **thử nghiệm**, hai chế độ *attached* (nối vào session `gopls`
 đang chạy) và *detached*. Nguồn: `gopls-mcp.txt`.
 
-Máy này đã có sẵn trong `%USERPROFILE%\go\bin`: `gopls.exe`, `sqlc.exe`, `dlv.exe`.
-**Chưa cài:** golangci-lint, govulncheck, air, goose, staticcheck, gofumpt.
+Kiểm tra lại bằng `Get-Command` trên máy soạn, cuối phiên 30/12/2026 (`%USERPROFILE%\go\bin`):
+
+- **Đã có:** `gopls`, `sqlc`, `dlv`, `golangci-lint` (v2.16.0, built with go1.27.5),
+  `benchstat`, `wails3` (v3.2.0). Bốn cái sau được cài trong chính phiên soạn tài liệu này.
+- **Chưa cài dạng binary:** `govulncheck` (phiên này chạy bằng `go run golang.org/x/vuln/cmd/govulncheck@latest`,
+  không install), `air`, `goose`, `staticcheck`, `gofumpt`, `goreleaser`, `gotestsum`.
+
+> Các dòng "đã cài / chưa cài" là trạng thái **một cái máy tại một thời điểm**, không phải chân lý.
+> Trước khi bảo ai cài gì, hãy để họ tự chạy `Get-Command` (PowerShell) hoặc `command -v` (bash).
 
 ## Luật mà `checks/namingcheck` thực thi bằng code
 

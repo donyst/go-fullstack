@@ -116,7 +116,10 @@ Quy tắc: khi không có lỗi thì return literal `nil`, đừng return biến
 - **`CGO_ENABLED=1` rồi copy binary sang distroless** -> `libc not found`. Build static:
   `CGO_ENABLED=0 go build -trimpath -ldflags="-s -w"`.
 - **`FROM golang:latest`** -> hôm nay build được, tuần sau fail vì patch release mới. Ghim patch
-  version (`golang:1.27.5`) và dùng `go-version-file` trong CI để có một nguồn duy nhất.
+  version (`golang:1.27.5`). Và **coi chừng `go-version-file` trong CI**: nó đọc directive `go` chứ
+  **không** đọc dòng `toolchain`, nên nếu go.mod ghi `go 1.26` + `toolchain go1.27.5` thì CI sẽ cài
+  Go 1.26 và golangci-lint từ chối chạy ("language version used to build golangci-lint is lower than
+  the targeted Go version"). Ghim `go-version: "1.27.5"` tường minh, hoặc nâng cả `go` directive.
 - **Không đặt `GOMEMLIMIT` trong container** -> Go không tự giới hạn theo cách bạn muốn, GC lười,
   bị OOMKill. Từ 1.25 `GOMAXPROCS` tự theo cgroup; `GOMEMLIMIT` thì **không** tự ra.
 - **Binary không mang version**: nhúng `-ldflags "-X main.version=$(git describe --tags)"` từ ngày 1.

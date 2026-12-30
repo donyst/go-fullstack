@@ -43,6 +43,7 @@ Repo này không để đọc từ đầu đến cuối. Chọn theo việc bạ
 ## Việc còn thiếu
 
 - Template chưa có ví dụ `sqlc` + Postgres thật (đang dùng in-memory store).
-- Chưa có hướng dẫn Wails v3 chi tiết: v3.2.0 (23/12/2026 UTC) còn quá mới để khuyến nghị mạnh.
-- `govulncheck` chưa chạy trên máy soạn tài liệu (chưa cài lúc viết).
-- `docs/sources/` là snapshot — chạy lại `fetch-sources.ps1` mỗi quý.
+- API Go của `pkg/application` (Wails) chưa kiểm chứng — cần chạy `wails3 init` để lấy scaffold thật;
+  xem [`07-cong-cu/wails-desktop.md`](07-cong-cu/wails-desktop.md).
+- Đã chạy `govulncheck`: 16 CVE stdlib trên go1.26.4 → **0** sau khi thêm `toolchain go1.27.5`.
+- `docs/sources/` là snapshot ngày 30/12/2026 — chạy lại `scripts/fetch-sources.ps1` mỗi quý.

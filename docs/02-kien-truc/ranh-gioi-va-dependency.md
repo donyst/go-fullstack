@@ -195,15 +195,17 @@ module github.com/acme/mymodule        # tag v1.x
 module github.com/acme/mymodule/v2     # tag v2.0.0  ← path khác, repo có thể vẫn một
 ```
 
-Doc [version numbers](https://go.dev/doc/modules/version-numbers) nói rõ: "A major version update to
-a number higher than v1 will also have a new module path", và đó là lý do người tiêu dùng phải cập
-nhật mọi chỗ import. Nghĩa thực hành:
+Doc [module reference](https://go.dev/ref/mod) ("Major version suffixes") nói thẳng: *"Starting with
+major version 2, module paths must have a major version suffix like `/v2` that matches the major
+version"* — và *"Major version suffixes are not allowed at major versions v0 or v1"*. `go.dev/doc/modules/version-numbers`
+còn ghi rõ đây là lý do người tiêu dùng phải cập nhật mọi chỗ import. Nghĩa thực hành:
 
-- **v0 → v1 không đổi path.** v0 không cam kết ổn định; ai nâng v0→v1 tự chịu việc sửa code.
-- **v2 không phải "một bản nâng cấp", là một module khác dùng chung repo.** v1 và v2 song song hợp lệ
-  (dù một package không nên import cả hai).
-- **Tag phải khớp path:** tag `v2.3.1`, và module path kết thúc bằng `/v2` (hoặc repo phụ/vùng
-  `/v2`). Lệch một trong hai là `go get` fail với lỗi khó đọc.
+- **v0 → v1 không đổi path**, và không được gắn `/v2` khi đang ở v0/v1. v0 không cam kết ổn định; ai nâng
+  v0→v1 tự chịu việc sửa code.
+- **v2 không phải "một bản nâng cấp", là một module khác dùng chung repo.** Suffix tồn tại để *import
+  compatibility rule* còn đúng: cùng import path thì phải tương thích ngược. v1 và v2 song song hợp lệ.
+- **Tag phải khớp path:** module path kết thúc `/v2` ↔ tag `v2.3.1`. Hai câu trong ref/mod là ràng buộc
+  đầy đủ: suffix *required* từ major 2, và *not allowed* ở v0/v1.
 - **Đừng lên v2 cho API internal.** Code trong `internal/` đổi thẳng, không ai import từ ngoài — tạo
   `internal/v2/` là thuê thêm bảo trì cho không.
 

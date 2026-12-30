@@ -1,7 +1,7 @@
 # Tối ưu hoá máy & thăng cấp Go
 
 Trang này chỉ chứa thứ **đã chạy thật trên máy soạn** hoặc **đọc trực tiếp trong release notes ở
-[`docs/sources/`](../sources)**. Không số nào ước đoán.
+[`docs/sources/`](../sources)**.
 
 ## Cài bản nào
 
@@ -12,35 +12,27 @@ Trang này chỉ chứa thứ **đã chạy thật trên máy soạn** hoặc **
 | Bản hỗ trợ song song | go1.26.12 | `sources/go-dl-json.txt` — đúng hai mục có `stable: true` |
 | go1.27.0 / go1.26.0 | 2026-08-19 / 2026-02-10 | `sources/go-release-history.txt` |
 | **Máy soạn đang cài** | **go1.26.4 windows/amd64** | `go version` |
+| …còn trong `template/` | **go1.27.5 windows/amd64** | `go version` chạy tại `template/` — go.mod có `toolchain go1.27.5` |
 
 Lý do chọn 1.27.5 thay vì 1.26.12, đúng những gì release notes nói (không suy diễn):
 
 - **Vá bảo mật có thật trong 1.27.5**: `encoding/json`, `encoding/json/v2`, `mime`, `mime/multipart`,
   `net/http`; kèm fix cho cgo, go command, compiler, runtime, `crypto/fips140`, `crypto/tls`, `net`,
   `net/http`, `time` (`go-release-history.txt`).
-- **`uuid` vào stdlib** (`go1.27-notes.txt:646-648`) → bỏ được dependency ngoài.
-- **`encoding/json/v2` + `jsontext` chính thức** (`:578`), v1 chạy trên lõi v2.
+- **`encoding/json/v2` + `jsontext` chính thức** (`:578`, v1 chạy trên lõi v2) và **`uuid` vào stdlib**
+  (`:646-648`) → bỏ được hai dependency ngoài.
 - **Generic methods** (`:393`) — nhưng đọc thêm `:403`: không áp dụng cho method của interface.
 - **`goroutineleak` profile GA** (`:528-531`, endpoint `/debug/pprof/goroutineleak`), và
   `GOEXPERIMENT=goroutineleakprofile` **bị xoá** ở 1.27 (`:546`) — script CI nào còn đặt biến đó sẽ
   âm thầm mất tính năng.
 
-Cài trên Windows — tên file lấy nguyên văn từ `go-dl-json.txt`:
-
-```powershell
-# go1.27.5.windows-amd64.msi  |  go1.27.5.windows-amd64.zip  |  go1.27.5.src.tar.gz
-go version   # phải in ra: go version go1.27.5 windows/amd64
-```
-
-Không cần gỡ 1.26.4 trước: Go tự chọn toolchain theo go.mod, biến duy nhất đáng bận tâm là
-`GOTOOLCHAIN` (mục dưới).
+Tải từ `go-dl-json.txt` với tên file `go1.27.5.windows-amd64.msi` (hoặc `.zip`); sau khi cài,
+`go version` phải in `go version go1.27.5 windows/amd64`. Không cần gỡ 1.26.4 trước — Go tự chọn
+toolchain theo go.mod, biến đáng bận tâm nhất là `GOTOOLCHAIN` (mục dưới).
 
 ## Nâng cấp dự án cũ bằng `go fix`
 
-**Phần này đã chạy thật.** Output dưới đây copy nguyên văn từ máy go1.26.4, không sửa.
-
-`go fix` được **viết lại ở Go 1.26** và giờ là nhà của *modernizers*. Trích nguyên văn từ
-`sources/go1.26-notes.txt:489-501`:
+`go fix` được **viết lại ở Go 1.26**, giờ là nhà của *modernizers* (`sources/go1.26-notes.txt:489-501`):
 
 > "The venerable go fix command has been completely revamped and is now the home of Go's modernizers.
 > It provides a dependable, push-button way to update Go code bases to the latest idioms and core
@@ -53,8 +45,8 @@ và cũng đừng viết script CI giả định hành vi của `go fix` trướ
 
 ### Bước 1 — xem trước, chưa đụng file
 
-Flag `-diff` **có tồn tại** ở 1.26.4. Đây là output của `go help fix` trên máy, lược bỏ hai đoạn cuối
-("For more about specifying packages" và "The build flags supported by go fix"):
+Flag `-diff` **có tồn tại** ở 1.26.4. Đây là output của `go help fix` trên máy, lược hai đoạn về
+`go help packages` và về build flags:
 
 ```text
 usage: go fix [build flags] [-fixtool prog] [fix flags] [packages]
@@ -84,8 +76,9 @@ gate. `go fix -h` cũng tồn tại và trỏ tiếp tới `go tool fix help` (l
 
 ### Bước 2 — đọc diff thật
 
-Chạy trên một file cố tình viết kiểu cũ (module tạm, go 1.26) → exit code **1**, diff như sau (rút gọn
-header đường dẫn):
+Module tạm (`go.mod` ghi `go 1.26`) + file `old.go` cố tình viết kiểu cũ → `go fix -diff ./...` exit
+**1**. Diff thật, đã lược header đường dẫn tuyệt đối và hai dòng context mà `go fix` không đụng tới
+(`x := []string{"b","a"}`, `sort.Strings(x)`):
 
 ```diff
 --- old.go (old)
@@ -125,26 +118,19 @@ của **1.25**, package `sync`), `stringsbuilder`, `rangeint`, `stringsseq`.
 ```powershell
 go fix -diff ./...   # đọc trước
 go fix ./...         # áp
-gofmt -l .           # rỗng
-go vet ./...         # sạch
-go test -race ./...  # phải xanh — fixer "should not change the behavior of your program", nhưng tin compiler+test chứ đừng tin quảng cáo
-go fix -diff ./...   # lần này phải im lặng, exit 0
+gofmt -l .; go vet ./...; go test -race ./...   # phải xanh
+go fix -diff ./...   # lần hai phải im lặng, exit 0
 ```
 
-Chạy thật cả chuỗi trên trên module tạm, số liệu ghi lại: `go fix ./...` exit 0 → `go fix -diff ./...`
-lần hai im lặng exit 0 → `go vet ./...` sạch → `go test -race ./...` = `ok demo 1.459s`. Riêng
-`gofmt -l .` **vẫn gọi tên** file test tôi viết tay trước đó — fixer không nhân danh gofmt, bước
-`gofmt -l .` không được bỏ.
+Chạy thật cả chuỗi trên module tạm: `go fix ./...` exit 0 → `-diff` lần hai im lặng exit 0 →
+`go vet ./...` sạch → `go test -race ./...` = `ok demo 1.459s`. Nhưng `gofmt -l .` **vẫn gọi tên** file
+test tôi viết tay: fixer không nhân danh gofmt, đừng bỏ bước đó. Release notes cam kết "These fixers
+should not change the behavior of your program" (`go1.26-notes.txt:496`) — tin compiler và test, đừng tin
+cam kết.
 
-Và trên [`template/`](../../template) của repo này:
-
-```powershell
-cd template
-go fix -diff ./...   # → không output, EXIT=0
-```
-
-Tức template **đã sạch modernizer** ở 1.26.4. Giữ baseline đó trong CI bằng `-diff`: code mới viết
-kiểu cũ fail ngay thay vì âm thầm tích nợ.
+Trên [`template/`](../../template): `go fix -diff ./...` im lặng, **exit 0**, chạy ở cả hai toolchain mà
+máy này thật sự dùng (1.26.4 ở gốc repo, 1.27.5 trong `template/` nhờ dòng `toolchain`). Tức template
+đang sạch modernizer — giữ baseline đó bằng `-diff` trong CI, code mới viết kiểu cũ fail ngay.
 
 ### Danh sách fixer có thật (go1.26.4, `go tool fix help`)
 
@@ -154,18 +140,20 @@ plusbuild  rangeint  reflecttypefor  slicescontains  slicessort  stditerators
 stringsbuilder  stringscut  stringscutprefix  stringsseq  testingcontext  waitgroup
 ```
 
-Đáng chú ý nhất cho đội có API riêng: **`inline`** thi hành directive `//go:fix inline`
-(`go1.26-notes.txt:493-495`) — tự viết modernizer cho migration của mình mà không đợi Go release.
-Chạy một fixer: `go fix -rangeint ./...`; loại một fixer: `go fix -waitgroup=false ./...`.
+Đáng chú ý nhất: **`inline`** thi hành directive `//go:fix inline` (`go1.26-notes.txt:493-495`) — tự viết
+modernizer cho migration của mình mà không đợi Go release. Chọn một fixer: `go fix -rangeint ./...`;
+loại một fixer: `go fix -waitgroup=false ./...`.
 
-### Đừng nhầm `go fix` với thứ khác
+**Đổi toolchain là đổi luôn danh sách fixer.** `go tool fix help` chạy trong [`template/`](../../template)
+(go.mod có `toolchain go1.27.5`, nên `go version` ở đó báo **go1.27.5** dù máy cài 1.26.4) in ra **26**
+fixer: **mất** `fmtappendf`, **đổi tên** `waitgroup` → `waitgroupgo`, **thêm** `atomictypes`, `embedlit`,
+`errorsastype`, `slicesbackward`, `unsafefuncs`. Hệ quả thật: script CI gọi `go fix -waitgroup ./...` sẽ
+chết trên toolchain 1.27 vì flag đó không còn. Ghim toolchain tường minh trong CI, và hỏi `go tool fix help`
+của chính bản đang chạy trước khi diễn cờ.
 
-| Muốn gì | Dùng | Không phải |
-| --- | --- | --- |
-| Đổi idiom cũ → mới, tự động | `go fix` | `gofmt` (chỉ khoảng trắng) |
-| Phát hiện bug thật, không sửa code | `go vet ./...` | `go fix` (im lặng với lỗi logic) |
-| Style / naming / unused | `golangci-lint run` (v2.16.0 trên máy này) | `go fix` |
-| Nâng dependency | `go get -u` + đọc `go mod tidy -diff` | `go fix` |
+Đừng nhầm với hàng xóm: `gofmt` chỉ sửa khoảng trắng; `go vet ./...` báo bug nhưng không sửa code;
+`golangci-lint run` (v2.16.0 trên máy này) soi style/naming/unused; nâng dependency thì `go get -u` rồi
+đọc `go mod tidy -diff`. `go fix` **im lặng hoàn toàn với lỗi logic**.
 
 ## Bảng tính năng theo bản (copy từ FICTIONS, đã dò lại release notes)
 
@@ -194,26 +182,25 @@ Chạy một fixer: `go fix -rangeint ./...`; loại một fixer: `go fix -waitg
 
 ### Đối chiếu từng mục của PDF gốc (đa số ĐÚNG)
 
-PDF gốc là [`docs/nguon-goc/cam-nang-go-2026-2027.extracted.txt`](../nguon-goc/cam-nang-go-2026-2027.extracted.txt)
-(bảng dòng 16–21). Đối chiếu từng ô vào release notes:
+PDF gốc là [`docs/nguon-goc/cam-nang-go-2026-2027.extracted.txt`](../nguon-goc/cam-nang-go-2026-2027.extracted.txt), bảng ở dòng 16–21:
 
 | Ô trong PDF | Kết luận |
 | --- | --- |
-| `wg.Go()` ở 1.25 | **Đúng** — `go1.25-notes.txt:905` "The new WaitGroup.Go method". Gán nó cho 1.26 là sai. |
+| `wg.Go()` ở 1.25 · "Go 1.27.5 phát hành 08/12/2026" · "golangci-lint ≥ v2.13 mới lint được go 1.27" | **Đúng cả ba** — `go1.25-notes.txt:905` "The new WaitGroup.Go method"; `go-dl-json.txt` + `go-release-history.txt`; `golangci-changelog.txt` v2.13.0 (2026-08-19) có "🎉 go1.27 support". Gán `wg.Go` cho 1.26 là sai. |
 | "SIMD thử nghiệm" ở 1.27 | **Thiếu chính xác** — hai chuyện khác nhau: `simd/archsimd` ở **1.26**, package `simd` portable ở **1.27**. Gộp một ô khiến người đọc tưởng `archsimd` chờ tới 1.27. |
 | "profile goroutineleak (1.27)" | **Đúng cho GA**, nhưng PDF bỏ mất: 1.26 mới chỉ là experiment và `GOEXPERIMENT=goroutineleakprofile` đã bị **xoá** ở 1.27 — thứ làm hỏng script CI. |
 | `testing/synctest` ở 1.25 | **Đúng cho GA**, nhưng 1.24 đã có dưới GOEXPERIMENT và API cũ bị gỡ ở 1.26. |
-| "Go 1.27.5 phát hành 08/12/2026" | **Đúng** — `go-dl-json.txt` + `go-release-history.txt`. |
-| "golangci-lint ≥ v2.13 mới lint được module go 1.27" | **Đúng** — `golangci-changelog.txt`: v2.13.0 (2026-08-19) có "🎉 go1.27 support". |
-| Lưu ý ngoài PDF: "Wails v3.3.1" | PDF **không** viết sai — PDF dùng `@v3.2.0` đúng. Ghi lại ở đây vì đây là cái bẫy khi tra nguồn: chuỗi "v3.3.1" trên trang blog Wails là version của linter `exhaustruct` trong mục changelog. Kiểm chứng bằng `go list -m -versions github.com/wailsapp/wails/v3`: bản ổn định mới nhất **v3.2.0**, sau đó chỉ có `v3.3.0-nightly.*`. |
+| Bẫy ngoài PDF: "Wails v3.3.1" | PDF dùng `@v3.2.0` là **đúng**; nhưng khi tra nguồn dễ đọc nhầm — chuỗi "v3.3.1" trên blog Wails là version của linter `exhaustruct`. Đã chạy `wails3 version` trên máy này → `v3.2.0`. |
 
 ## `go.mod` và môi trường
 
 ### Đặt `go 1.xx` thế nào
 
-[`template/go.mod`](../../template/go.mod) ghi `go 1.26`. Con số đó **không phải** "bản bạn đang chạy"
-mà là **sân dưới**: toolchain cũ hơn nó sẽ từ chối build. Đặt quá cao = tự loại người dùng toolchain cũ;
-quá thấp = `go fix`/lint không dám dùng idiom mới.
+[`template/go.mod`](../../template/go.mod) ghi `go 1.26` **và** `toolchain go1.27.5` — đó chính xác là
+cặp bạn nên dùng: `go` line là **sân dưới ngôn ngữ** (toolchain cũ hơn sẽ từ chối build, và tính năng
+ngôn ngữ mới vẫn bị chặn), `toolchain` line là bản **muốn chạy** (nhận vá bảo mật + cải thiện runtime mà
+không mở gate ngôn ngữ). Đặt `go` quá cao = tự loại người dùng toolchain cũ; quá thấp = `go fix`/lint
+không dám dùng idiom mới.
 
 - Dự án nội bộ, đội kiểm soát toolchain: `go 1.26` (hoặc `go 1.27` khi cả team đã lên).
 - Từ **1.26**, `go mod init` mặc định ghi version **thấp hơn một bậc**: toolchain `1.N.X` tạo
@@ -221,30 +208,28 @@ quá thấp = `go fix`/lint không dám dùng idiom mới.
   `go get go@latest` (có trong `go help get`), và notes ghi rõ `go mod init` "can be followed up with
   `go get go@version`".
 - Không nâng `go` một mình một diff — [`rules/go-rules.md`](../../rules/go-rules.md): "KHÔNG nâng `go`
-  trong go.mod nếu chưa được yêu cầu".
-- Muốn cả đội build bằng một bản cụ thể mà không đổi yêu cầu tương thích: dùng dòng `toolchain` riêng.
-  Theo <https://go.dev/doc/toolchain>: `go` line = **minimum** version, `toolchain` line = **preferred**
-  và nó thắng khi `go` command quyết định bản chạy; `GOTOOLCHAIN=auto` (mặc định) sẽ tự tìm
-  `go1.21.9` trên PATH rồi download nếu thiếu, còn tắt switching thì `go` **từ chối chạy** trong module
-  có `go` line mới hơn bản bundled.
+  trong go.mod nếu chưa được yêu cầu". Muốn đội build bằng một bản cụ thể mà không đổi yêu cầu tương
+  thích thì thêm dòng `toolchain`: theo <https://go.dev/doc/toolchain>, `toolchain` = *preferred*, thắng
+  `go` line khi `go` command chọn bản chạy; `GOTOOLCHAIN=auto` (= `local+auto`) tự tìm `go1.27.5` trên
+  PATH rồi download nếu thiếu; tắt switching thì `go` **từ chối chạy** ở module có `go` line mới hơn bản
+  bundled.
 
 ### Workspaces (`go work`)
 
-Dùng khi bạn sửa **hai module cùng lúc** mà không muốn `replace` tạm trong go.mod (loại replace dễ quên
-xóa và lọt lên production).
+Sửa **hai module cùng lúc** mà không muốn `replace` tạm trong go.mod (loại replace dễ quên xóa, lọt lên
+production):
 
 ```powershell
 go work init .\shop .\shared-lib   # tạo go.work với hai directive use
 go work use ./extra                # thêm module (usage: go work use [-r] [moddirs])
 go work sync
-go env GOWORK                      # kiểm tra đang ở workspace mode — bản này in ra đường dẫn go.work
+go env GOWORK                      # rỗng = không ở workspace mode; có giá trị = đường dẫn go.work đang dùng
 ```
 
 Xác nhận từ `go help work` trên 1.26.4: `go.work` là file dòng-lĩnh với `use`, `go`, `replace`; lệnh con
-là `edit`, `init`, `sync`, `use`, `vendor`. `replace` trong go.work **ưu tiên hơn** replace trong go.mod;
-version `go` trong go.work hiện "has no effect". **Đừng commit `go.work`** cho repo production: nó là
-tiện ích của một cá nhân, CI dựng theo go.mod và sẽ build khác bạn (multi-module monorepo thì khác — khi
-đó commit và ghi rõ trong README).
+`edit`, `init`, `sync`, `use`, `vendor`. `replace` trong go.work **ưu tiên hơn** replace trong go.mod;
+version `go` trong go.work hiện "has no effect". **Đừng commit `go.work`** — CI dựng theo go.mod và sẽ
+build khác bạn (multi-module monorepo thì khác: commit và ghi rõ trong README).
 
 ### Biến môi trường nên đặt
 
@@ -292,25 +277,28 @@ và đó là lúc phải nói rõ bước nào chưa chạy, theo [`rules/go-rul
 
 ### Dấu phân cách path
 
-- `PATH` trên Windows ngăn bằng **`;`**, không phải `:`. Thêm GOBIN:
-  `$env:PATH += ";$env:USERPROFILE\go\bin"`.
-- Go luôn nhận `/` trong import path và tham số CLI — **dùng `/` trong script** để nó chạy cả trên Linux
-  CI. Backslash trong PowerShell là ký tự escape trong chuỗi double-quote; không chắc thì single-quote.
+- `PATH` trên Windows ngăn bằng **`;`**, không phải `:`. Thêm GOBIN: `$env:PATH += ";$env:USERPROFILE\go\bin"`.
+- Go luôn nhận `/` trong import path và tham số CLI — **dùng `/` trong script** để nó chạy cả trên Linux CI.
+  Backslash trong PowerShell là ký tự escape trong chuỗi double-quote; không chắc thì single-quote.
 - `filepath.ToSlash` / `FromSlash` khi ghép path bằng tay — dùng thật trong
   [`checks/namingcheck/main.go`](../../checks/namingcheck/main.go).
 
 ### PowerShell: `curl` là alias bẫy
 
-Đã kiểm tra trên máy: `Get-Alias curl` → `Invoke-WebRequest`, trong khi `curl.exe` =
-`C:\WINDOWS\system32\curl.exe`, version `curl 8.23.0 (Windows)`. Kết quả là `curl -sSL ...` fail với
-lỗi tham số rất khó hiểu.
+Đã kiểm tra trên máy: `Get-Alias curl` → `Invoke-WebRequest`, còn `curl.exe` =
+`C:\WINDOWS\system32\curl.exe` (`curl 8.23.0 (Windows)`). Vì vậy `curl -sSL ...` chết ngay với:
+
+```text
+Invoke-WebRequest : A parameter cannot be found that matches parameter name 'sSL'.
+```
 
 ```powershell
 curl.exe -sSL https://go.dev/dl/go1.27.5.windows-amd64.zip -o go.zip   # ĐÚNG
 curl   -sSL https://go.dev/dl/...                                      # SAI — thành Invoke-WebRequest
 ```
 
-Tương tự `wget` cũng là alias. Script phải chạy cả PowerShell lẫn bash thì gọi tường minh `.exe`.
+`wget` cũng vậy (`Get-Alias wget` → `Invoke-WebRequest`, đã kiểm tra). Script phải chạy cả PowerShell
+lẫn bash thì gọi tường minh `.exe`.
 
 ## Checklist cho máy mới
 
@@ -324,33 +312,30 @@ Get-Command gopls, sqlc, dlv, golangci-lint
 # CHƯA cài: govulncheck, air, goose, staticcheck, gofumpt.
 ```
 
-Cài tool còn thiếu — **nguyên văn** từ PDF gốc (dòng 10-13, 47, 356 của
-[`cam-nang-go-2026-2027.extracted.txt`](../nguon-goc/cam-nang-go-2026-2027.extracted.txt)). Tôi **không**
-chạy các lệnh này; những gì đã kiểm chứng là trạng thái `%USERPROFILE%\go\bin` hiện tại (có
-`gopls.exe`, `sqlc.exe`, `dlv.exe`, `golangci-lint.exe`, `wails3.exe`, `benchstat.exe`; **không** có
-`govulncheck.exe`, `air.exe`, `goose.exe`, `staticcheck.exe`, `gofumpt.exe`) và
-`wails3 version` → `v3.2.0`:
+Cài tool còn thiếu — lệnh **nguyên văn** từ PDF gốc (dòng 10-13 và 47 của
+[`cam-nang-go-2026-2027.extracted.txt`](../nguon-goc/cam-nang-go-2026-2027.extracted.txt)). Tôi không chạy
+các lệnh `go install` này; cái đã kiểm chứng là `%USERPROFILE%\go\bin` hiện có `gopls`, `sqlc`, `dlv`,
+`golangci-lint`, `wails3` (`wails3 version` → `v3.2.0`), `benchstat`, và **không** có `govulncheck`,
+`air`, `goose`, `staticcheck`, `gofumpt`:
 
 ```powershell
 go install golang.org/x/tools/gopls@latest
 go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 go install golang.org/x/vuln/cmd/govulncheck@latest
 go install github.com/go-delve/delve/cmd/dlv@latest
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0     # đã chạy thật: exit 0, wails3 version -> v3.2.0
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0   # PDF ghi đúng v3.2.0, không phải v3.3.1
 ```
-
----
 
 ## Nguồn đã đối chiếu
 
-**Chạy trực tiếp trên máy (go1.26.4 windows/amd64, 30/12/2026):** `go version` · `go help fix` ·
-`go fix -h` · `go tool fix help` (22 analyser) · `go fix -diff ./...` (module tạm + `template/`) ·
-`go test -race ./...` (`ok demo 2.098s`, và fail với `CGO_ENABLED=0`) · `go help mod tidy` ·
-`go help work` · `go help environment` · `go help get` · `go help build` / `go help testflag` ·
-`go env` · `go version -m golangci-lint.exe` · `Get-Alias curl` · `curl.exe --version` ·
-`golangci-lint --version` · `sqlc version` · `dlv version` · `gopls version` ·
-`go list -deps ./internal/core` · `go build` trong `checks/` · `wails3 version` → `v3.2.0`.
-**Không chạy:** các lệnh `go install` và `benchstat`.
+**Chạy trực tiếp trên máy (30/12/2026):** `go version` (1.26.4 ở gốc repo, 1.27.5 trong `template/`) ·
+`go help fix` · `go fix -h` · `go tool fix help` (22 fixer trên 1.26.4, 26 trên 1.27.5) ·
+`go fix -diff ./...` và `go fix ./...` (module tạm + `template/`) · `go test -race ./...`
+(`ok demo 2.098s` / `1.459s`, fail với `CGO_ENABLED=0`) · `go help mod tidy` / `work` / `environment` /
+`get` / `build` / `testflag` · `go env` · `go version -m golangci-lint.exe` · `Get-Alias curl`, `Get-Alias wget` ·
+`curl.exe --version` · `golangci-lint --version` · `sqlc version` · `dlv version` · `gopls version` ·
+`wails3 version` · `go list -deps ./internal/core` · `go build` trong `checks/`.
+**Không chạy:** các lệnh `go install`, `benchstat`.
 
 **File trong repo:** [`FICTIONS-VA-SU-THAT.md`](../FICTIONS-VA-SU-THAT.md) ·
 [`go1.24-notes.txt`](../sources/go1.24-notes.txt) · [`go1.25-notes.txt`](../sources/go1.25-notes.txt)

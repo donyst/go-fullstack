@@ -26,7 +26,7 @@ template/
     httpapi/               # tầng vận chuyển: decode -> gọi core -> encode.
       server.go            #   ServeMux + method pattern, recover middleware, MaxBytesReader
       server_test.go       #   httptest, test 405/404/422/panic
-  go.mod                   # go 1.26 — nâng lên 1.27 khi đội sẵn sàng
+  go.mod                   # `go 1.26` (language) + `toolchain go1.27.5` (compiler/runtime mới nhất)
   .golangci.yml            # cổng lint duy nhất, dùng chung cho người và AI
   Dockerfile               # multi-stage, CGO_ENABLED=0, distroless nonroot
   Makefile                 # một lệnh nhớ cho tất cả
